@@ -1,0 +1,51 @@
+name: Build APK and Publish Release
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK and Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug
+
+      - name: Get short commit SHA
+        id: vars
+        run: echo "sha_short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Create release and upload APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ steps.vars.outputs.sha_short }}
+          name: Anon Privacy Build ${{ steps.vars.outputs.sha_short }}
+          body: |
+            Debug APK built from commit `${{ github.sha }}` on `main`.
+
+            **Install:** Download `app-debug.apk` from the assets below and sideload it.
+
+            **Required user setup after install:**
+            - Keylog capture: Settings → Accessibility → Installed apps → Anon Privacy → enable the service.
+            - Notification capture: Settings → Apps → Special app access → Notification access → Anon Privacy → enable access.
+
+            **Note:** This is a debug build signed with the default debug keystore. Keylog and notification
+            features require the user to manually enable Accessibility and Notification Listener services
+            in system settings before the corresponding C2 jobs return real data.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
+          fail_on_unmatched_files: false
+          generate_release_notes: false
