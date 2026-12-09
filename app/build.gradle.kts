@@ -115,6 +115,10 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.material:material-ripple")
 
+    // Material 3 View library — provides Theme.Material3.Dark.NoActionBar
+    // used by the XML splash theme. Compose UI uses AnonTheme.kt directly.
+    implementation("com.google.android.material:material:1.12.0")
+
     // Navigation Compose
     implementation("androidx.navigation:navigation-compose:2.8.2")
 
