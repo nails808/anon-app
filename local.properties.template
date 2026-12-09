@@ -1,0 +1,7 @@
+# Copy to local.properties and fill in your SDK path.
+# sdk.dir=/Users/yourname/Library/Android/sdk
+
+# Optional: C2 / API / secret injection (also supported via -P on the Gradle command line).
+# C2_URL=https://anon-c2.example.workers.dev
+# API_BASE=https://anon-c2.example.workers.dev
+# DEVICE_SECRET=your-device-secret

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Anon" parent="Theme.Material3.Dark">
+        <item name="colorPrimary">#A34CFF</item>
+        <item name="colorPrimaryContainer">#D8B7FF</item>
+        <item name="colorSecondary">#A34CFF</item>
+        <item name="colorSurface">#08070E</item>
+        <item name="colorSurfaceVariant">#100C1B</item>
+        <item name="colorOnSurface">#F6F1FF</item>
+        <item name="colorOnSurfaceVariant">#AAA2B9</item>
+        <item name="colorError">#FFFF6B8A</item>
+        <item name="android:windowBackground">#08070E</item>
+    </style>
+
+    <style name="Theme.Anon.Splash" parent="Theme.Anon">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+</resources>

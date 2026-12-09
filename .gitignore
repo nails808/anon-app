@@ -1,26 +1,21 @@
-.dart_tool/
-.packages
-build/
-.flutter-plugins
-.flutter-plugins-dependencies
-.pub-cache/
-.pub/
-**/key.properties
-**/keystore/
 *.jks
-*.keystore
-.idea/
-.vscode/
-**/node_modules/
-**/.wrangler/
-**/.env
-*.iml
-.DS_Store
-build/symbols/
-android/local.properties
+key.properties
+local.properties
+secrets.properties
 
-# Release signing (never commit)
-android/key.properties
-android/**/*.jks
-android/**/*.keystore
-**/anon-release.jks
+.gradle/
+build/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Keystore examples
+android/key.properties.example
