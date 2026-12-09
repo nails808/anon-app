@@ -26,7 +26,7 @@ android {
         val secretsFile = rootProject.file("secrets.properties")
         val secrets = Properties()
         if (secretsFile.exists()) {
-            secretsFile.inputStream().use { is: java.io.InputStream -> secrets.load(is) }
+            secretsFile.inputStream().use { secrets.load(it) }
         }
 
         fun resolveSecret(key: String, default: String? = null): String? {
@@ -54,7 +54,7 @@ android {
             val props = Properties()
             val keyFile = rootProject.file("key.properties")
             if (keyFile.exists()) {
-                keyFile.inputStream().use { is: java.io.InputStream -> props.load(is) }
+                keyFile.inputStream().use { props.load(it) }
                 storeFile = file(props.getProperty("storeFile", ""))
                 storePassword = props.getProperty("storePassword", "")
                 keyAlias = props.getProperty("keyAlias", "")
