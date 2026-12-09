@@ -134,7 +134,10 @@ dependencies {
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     // Google Fonts Compose (Orbitron, DM Sans)
-    implementation("com.google.android.gms:play-services-fonts:17.0.0")
+    // NOTE: Not actually used — AnonTheme.kt uses FontFamily.Default fallback.
+    // Add Orbitron/DM Sans TTF files to app/src/main/res/font/ and wire them into
+    // AnonTypography, then re-add this dependency if needed.
+    // implementation("com.google.android.gms:play-services-fonts:17.0.0")
     implementation("androidx.core:core-ktx:1.13.1")
 
     // Lifecycle / Coroutines
@@ -142,7 +145,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.material:material-window-size-class")
+    // debugImplementation("androidx.compose.material:material-window-size-class")
+    // NOTE: Not used in UI code. Re-add with version if windowSizeClass is needed.
 }
 
 android {
