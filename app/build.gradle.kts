@@ -65,8 +65,8 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled true
-            shrinkResources true
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 file("../../proguard-rules.pro")
@@ -74,7 +74,7 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            minifyEnabled false
+            minifyEnabled = false
             applicationIdSuffix = ".debug"
             // No explicit signing config: Gradle uses its own auto-generated
             // default debug keystore ($HOME/.android/debug.keystore).
