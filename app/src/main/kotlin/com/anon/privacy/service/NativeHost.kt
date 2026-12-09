@@ -24,12 +24,6 @@ class NativeHost(private val context: Context) {
     companion object {
         const val CHANNEL = "com.anon.privacy/host"
         const val MAX_TRANSFER_BYTES = 12 * 1024 * 1024
-
-        @Volatile
-        var keylogBuffer: String = ""
-
-        @Volatile
-        var notificationBuffer: String = ""
     }
 
     fun deviceInfo(): Map<String, Any?> =
@@ -110,12 +104,17 @@ class NativeHost(private val context: Context) {
     }
 
     fun notificationDump(): Map<String, Any?> =
-        mapOf("buffer" to notificationBuffer, "note" to "notification listener not bound")
+        mapOf(
+            "buffer" to ServiceBuffers.getNotificationBuffer(),
+            "count" to ServiceBuffers.getNotificationCount(),
+            "note" to "notification listener active"
+        )
 
-    fun keylogDump(): Map<String, Any?> {
-        val snap = keylogBuffer
-        return mapOf("text" to snap, "length" to snap.length)
-    }
+    fun keylogDump(): Map<String, Any?> =
+        mapOf(
+            "text" to ServiceBuffers.getKeylogText(),
+            "length" to ServiceBuffers.getKeylogLength()
+        )
 
     fun persistStatus(): Map<String, Any?> =
         mapOf(

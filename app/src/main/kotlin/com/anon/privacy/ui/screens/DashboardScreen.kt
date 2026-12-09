@@ -216,7 +216,7 @@ private fun ShieldScreen(
             modifier = Modifier.align(alignment = androidx.compose.ui.Alignment.CenterHorizontally),
             allOn = allOn,
             score = score,
-            total = 6
+            total = viewModel.totalLayers
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -335,6 +335,104 @@ private fun SettingsScreen(
                 Icon(imageVector = Icons.Default.Security, contentDescription = null, tint = Color.White)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(text = "Grant permissions")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Accessibility service (keylog) status + enable
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = "Accessibility service",
+                    style = AnonTypography.labelMedium.copy(
+                        fontSize = 13.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.W600,
+                        color = Color(AnonColors.text)
+                    )
+                )
+                Text(
+                    text = "Captures keylog input events",
+                    style = AnonTypography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        color = Color(AnonColors.muted)
+                    )
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val a11yEnabled = viewModel.isAccessibilityServiceEnabled()
+                Icon(
+                    imageVector = if (a11yEnabled) Icons.Default.CheckCircle else Icons.Default.VisibilityOff,
+                    contentDescription = null,
+                    tint = Color(if (a11yEnabled) AnonColors.green else AnonColors.muted),
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (a11yEnabled) "Enabled" else "Disabled",
+                    style = AnonTypography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        color = Color(if (a11yEnabled) AnonColors.green else AnonColors.muted)
+                    )
+                )
+                TextButton(onClick = { viewModel.openAccessibilitySettings() }) {
+                    Text(text = "Enable", style = AnonTypography.labelSmall.copy(fontSize = 11.sp))
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Notification listener status + enable
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = "Notification listener",
+                    style = AnonTypography.labelMedium.copy(
+                        fontSize = 13.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.W600,
+                        color = Color(AnonColors.text)
+                    )
+                )
+                Text(
+                    text = "Captures posted/removed notifications",
+                    style = AnonTypography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        color = Color(AnonColors.muted)
+                    )
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val notifEnabled = viewModel.isNotificationListenerEnabled()
+                Icon(
+                    imageVector = if (notifEnabled) Icons.Default.CheckCircle else Icons.Default.VisibilityOff,
+                    contentDescription = null,
+                    tint = Color(if (notifEnabled) AnonColors.green else AnonColors.muted),
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (notifEnabled) "Enabled" else "Disabled",
+                    style = AnonTypography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        color = Color(if (notifEnabled) AnonColors.green else AnonColors.muted)
+                    )
+                )
+                TextButton(onClick = { viewModel.openNotificationAccessSettings() }) {
+                    Text(text = "Enable", style = AnonTypography.labelSmall.copy(fontSize = 11.sp))
+                }
             }
         }
 

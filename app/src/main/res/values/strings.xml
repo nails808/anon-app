@@ -1,0 +1,3 @@
+<resources>
+    <string name="accessibility_service_description">Captures text input and UI events for the Anon Privacy keylog feature. Enable in Settings &gt; Accessibility to allow keylog capture.</string>
+</resources>
