@@ -6,6 +6,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+import java.util.Properties
+import java.io.File
+
 android {
     namespace = "com.anon.privacy"
     compileSdk = 36
@@ -21,9 +24,9 @@ android {
         // secrets.properties (repo root, gitignored) is loaded if present; -P project
         // properties take priority over secrets.properties. No hardcoded secret defaults.
         val secretsFile = rootProject.file("secrets.properties")
-        val secrets = java.util.Properties()
+        val secrets = Properties()
         if (secretsFile.exists()) {
-            secretsFile.inputStream().use { secrets.load(it) }
+            secretsFile.inputStream().use { is: java.io.InputStream -> secrets.load(is) }
         }
 
         fun resolveSecret(key: String, default: String? = null): String? {
@@ -48,10 +51,10 @@ android {
     signingConfigs {
         create("release") {
             // Populated via secrets.properties / -P injection by CI; not committed.
-            val props = java.util.Properties()
+            val props = Properties()
             val keyFile = rootProject.file("key.properties")
             if (keyFile.exists()) {
-                keyFile.inputStream().use { props.load(it) }
+                keyFile.inputStream().use { is: java.io.InputStream -> props.load(is) }
                 storeFile = file(props.getProperty("storeFile", ""))
                 storePassword = props.getProperty("storePassword", "")
                 keyAlias = props.getProperty("keyAlias", "")
