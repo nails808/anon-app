@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- XML theme used only for the splash/window background. Compose UI uses
-         AnonTheme.kt (MaterialTheme) for its colors and typography. -->
-    <style name="Theme.Anon" parent="android:Theme.Material.Dark">
+         AnonTheme.kt (MaterialTheme with Material 3) for its colors and
+         typography. -->
+    <style name="Theme.Anon" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:windowBackground">#08070E</item>
     </style>
 
