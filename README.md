@@ -44,6 +44,6 @@ Auth responses (`POST /api/login`, `POST /api/register`) return `{ token, user }
 
 - AuthScreen — Material 3 SingleChoiceSegmentedButtonRow, OutlinedTextField, Button
 - Dashboard — TopAppBar, NavigationBar (Shield / Settings), Cards + ListItem + Switch layers
-- Agent loop, NativeHost, accessibility + notification listener services
+- Agent loop, NativeHost
 
 Compose is the only build path.

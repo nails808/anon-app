@@ -92,13 +92,7 @@ jobs:
 
             **Install:** Download `anon.apk` from the assets below and sideload it. Package: `com.anon.privacy`.
 
-            **Required user setup after install:**
-            - Keylog capture: Settings → Accessibility → Installed apps → Anon Privacy → enable the service.
-            - Notification capture: Settings → Apps → Special app access → Notification access → Anon Privacy → enable access.
-
-            **Note:** This build is signed with the stable CI signing key when configured, so in-app updates can overwrite prior builds signed with the same key. Keylog and notification
-            features require the user to manually enable Accessibility and Notification Listener services
-            in system settings before the corresponding C2 jobs return real data.
+            **Note:** This build is signed with the stable CI signing key when configured, so in-app updates can overwrite prior builds signed with the same key.
           files: dist/anon.apk
           make_latest: true
           fail_on_unmatched_files: false
