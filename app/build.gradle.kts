@@ -86,7 +86,7 @@ android {
     kotlinOptions {
         jvmTarget = "17"
         freeCompilerArgs = freeCompilerArgs + listOf(
-            "-opt-in=androidx.compose.material.ExperimentalMaterialApi",
+            
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api"
         )
     }
@@ -154,7 +154,7 @@ dependencies {
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     kotlinOptions {
         freeCompilerArgs = freeCompilerArgs + listOf(
-            "-opt-in=androidx.compose.material.ExperimentalMaterialApi",
+            
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api"
         )
     }
