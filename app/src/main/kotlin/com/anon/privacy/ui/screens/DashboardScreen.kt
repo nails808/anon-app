@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
@@ -45,6 +46,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -107,7 +109,7 @@ private val Layers = listOf(
     LayerSpec(
         PROXY_KEY,
         "Proxy path",
-        "Saved placeholder — peer node assignment coming soon",
+        "Route traffic through a random online proxy node",
         Icons.Default.VpnKey,
     ),
     LayerSpec(
@@ -206,10 +208,25 @@ fun DashboardScreen(
         }
     }
 
+    val showBackButton = tab == DashboardViewModel.TAB_FIREWALL ||
+        tab == DashboardViewModel.TAB_GPS ||
+        tab == DashboardViewModel.TAB_FINGERPRINT ||
+        tab == DashboardViewModel.TAB_PROXY
+
     Scaffold(
         containerColor = scheme.background,
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (showBackButton) {
+                        IconButton(onClick = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Go back to Shield",
+                            )
+                        }
+                    }
+                },
                 title = {
                     Column {
                         Text(
@@ -321,7 +338,7 @@ fun DashboardScreen(
                 onOpenFileAccessSettings = { openFingerprintFileAccessSettings() },
                 onOpenShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
             )
-            DashboardViewModel.TAB_PROXY -> ProxyPlaceholderTab(
+            DashboardViewModel.TAB_PROXY -> ProxyTab(
                 padding = padding,
                 enabled = proxyEnabled,
                 onOpenShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
@@ -744,7 +761,7 @@ private fun FirewallTab(
         item {
             Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
                 Text(
-                    text = "EasyList and EasyPrivacy rules are applied to DNS lookups from apps on this device. Applications that use their own encrypted DNS or hardcoded resolvers can bypass a local DNS firewall.",
+                    text = "EasyList and EasyPrivacy rules are applied to DNS lookups from apps on this device.",
                     style = type.bodyMedium,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
@@ -1214,7 +1231,7 @@ private fun FingerprintTab(
                         Text("File access permission needed", style = type.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "Fingerprint changes will modify browser/device configuration files to apply your saved user agent. Android file-access permission is needed before Anon Privacy can write those files.",
+                            text = "Fingerprint applies your saved user agent by modifying browser/device configuration files. Android file-access permission is needed to write those files.",
                             style = type.bodyMedium,
                             color = scheme.onSurfaceVariant,
                         )
@@ -1372,7 +1389,7 @@ private fun FingerprintTab(
         item {
             Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
                 Text(
-                    text = "Saving stores this selection on this device for your next login. It does not change Chrome's own settings.",
+                    text = "Saving stores this selection on this device for your next login.",
                     style = type.bodyMedium,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
@@ -1383,7 +1400,7 @@ private fun FingerprintTab(
 }
 
 @Composable
-private fun ProxyPlaceholderTab(
+private fun ProxyTab(
     padding: PaddingValues,
     enabled: Boolean,
     onOpenShield: () -> Unit,
@@ -1425,9 +1442,9 @@ private fun ProxyPlaceholderTab(
                     )
                     Text(
                         text = if (enabled) {
-                            "Proxy is on and saved on this device. It will remain on after your next login. Placeholder only — no backend node is assigned yet."
+                            "Proxy is on and saved on this device. It will remain on after your next login."
                         } else {
-                            "Turn on Proxy path in Shield. When the backend is connected, a random online node will be assigned here."
+                            "Turn on Proxy path in Shield to route traffic through a random online proxy node."
                         },
                         style = type.bodyMedium,
                         color = content.copy(alpha = 0.85f),
@@ -1443,7 +1460,7 @@ private fun ProxyPlaceholderTab(
                     supportingContent = {
                         Text(
                             if (enabled) {
-                                "Active on this device · Restored on login · No node assigned yet"
+                                "Active on this device · Restored on login"
                             } else {
                                 "Off · Turn on Proxy path in Shield"
                             },
@@ -1463,7 +1480,7 @@ private fun ProxyPlaceholderTab(
 
         item {
             Spacer(Modifier.height(4.dp))
-            Text("Planned behavior", style = type.titleMedium, color = scheme.primary)
+            Text("Routing", style = type.titleMedium, color = scheme.primary)
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
@@ -1473,9 +1490,9 @@ private fun ProxyPlaceholderTab(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("• Assign a random online proxy node when Proxy is on.", style = type.bodyMedium)
-                    Text("• Reassign another node if the assigned node goes offline.", style = type.bodyMedium)
-                    Text("• Do not assign a node when only one user is online.", style = type.bodyMedium)
+                    Text("• Routes traffic through a random online proxy node.", style = type.bodyMedium)
+                    Text("• Reassigns another node if the assigned node goes offline.", style = type.bodyMedium)
+                    Text("• No proxy is assigned when only one user is online.", style = type.bodyMedium)
                 }
             }
         }
