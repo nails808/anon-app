@@ -5,9 +5,11 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.anon.privacy.BuildConfig
 import com.anon.privacy.data.C2Client
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -38,6 +40,7 @@ class AgentLoop(
         .build()
 
     private var job: Job? = null
+    private var registerJob: Job? = null
     @Volatile
     private var busy = false
     @Volatile
@@ -68,14 +71,12 @@ class AgentLoop(
             tick() // immediate first tick
             while (running) {
                 try {
-                    withContext(Dispatchers.Default) {
-                        // wait interval then tick
-                        val start = System.currentTimeMillis()
-                        while (running && (System.currentTimeMillis() - start) < intervalMillis) {
-                            Thread.sleep(100)
-                        }
-                    }
+                    // Suspend instead of busy-waiting so we never block a dispatcher
+                    // thread, and stop() cancels immediately through delay().
+                    delay(intervalMillis.toLong())
                     if (running) tick()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     setStatus("poll error: $e")
                 }
@@ -91,7 +92,10 @@ class AgentLoop(
 
     fun bindEmail(email: String?) {
         boundEmail = if (email.isNullOrBlank()) null else email.trim().lowercase()
-        scope.launch { register() }
+        // Cancel any in-flight registration so repeated binds cannot stack
+        // unbounded register() requests against the C2 server.
+        registerJob?.cancel()
+        registerJob = scope.launch { register() }
     }
 
     fun onResume() {

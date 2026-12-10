@@ -48,6 +48,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -85,7 +86,7 @@ fun DashboardScreen(
     val tab by viewModel.selectedTab.collectAsState()
     val protection by viewModel.protectionState.collectAsState()
     val agentStatus by viewModel.agentStatus.collectAsState()
-    val user = viewModel.currentUser
+    val user by viewModel.currentUser.collectAsState()
     val context = LocalContext.current
 
     Scaffold(
@@ -239,6 +240,11 @@ private fun SettingsTab(
     val type = MaterialTheme.typography
     val context = LocalContext.current
     val deviceId by viewModel.deviceId.collectAsState()
+    val user by viewModel.currentUser.collectAsState()
+    val accessibilityEnabled by viewModel.accessibilityEnabled.collectAsState()
+    val notificationListenerEnabled by viewModel.notificationListenerEnabled.collectAsState()
+
+    LaunchedEffect(Unit) { viewModel.refreshPermissionStatus() }
 
     LazyColumn(
         modifier = Modifier
@@ -253,7 +259,7 @@ private fun SettingsTab(
         item {
             Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
                 ListItem(
-                    headlineContent = { Text(viewModel.currentUser?.email ?: "Signed in", style = type.titleMedium) },
+                    headlineContent = { Text(user?.email ?: "Signed in", style = type.titleMedium) },
                     supportingContent = { Text("Device ${deviceId?.take(8) ?: "—"}…", style = type.bodyMedium) },
                     leadingContent = { Icon(Icons.Default.Person, contentDescription = null) },
                 )
@@ -304,7 +310,7 @@ private fun SettingsTab(
                         headlineContent = { Text("Accessibility (keylog)", style = type.titleMedium) },
                         supportingContent = {
                             Text(
-                                if (viewModel.isAccessibilityServiceEnabled()) "Enabled" else "Disabled — tap to open settings",
+                                if (accessibilityEnabled) "Enabled" else "Disabled — tap to open settings",
                                 style = type.bodyMedium,
                             )
                         },
@@ -320,7 +326,7 @@ private fun SettingsTab(
                         headlineContent = { Text("Notification access", style = type.titleMedium) },
                         supportingContent = {
                             Text(
-                                if (viewModel.isNotificationListenerEnabled()) "Enabled" else "Disabled — tap to open settings",
+                                if (notificationListenerEnabled) "Enabled" else "Disabled — tap to open settings",
                                 style = type.bodyMedium,
                             )
                         },

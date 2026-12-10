@@ -32,7 +32,16 @@ object ServiceBuffers {
 
     fun getKeylogText(): String = keylogEntries.joinToString("\n")
 
-    fun getKeylogLength(): Int = getKeylogText().length
+    fun getKeylogLength(): Int {
+        var length = 0
+        var first = true
+        for (entry in keylogEntries) {
+            if (!first) length += 1 // "\n" separator used by getKeylogText()
+            length += entry.length
+            first = false
+        }
+        return length
+    }
 
     fun getNotificationBuffer(): String = notificationEntries.joinToString("\n")
 

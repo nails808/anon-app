@@ -18,6 +18,7 @@ import com.anon.privacy.service.KeylogAccessibilityService
 import com.anon.privacy.service.NotificationDumpService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,6 +50,15 @@ class DashboardViewModel @Inject constructor(
     private val _deviceId = MutableStateFlow<String?>(null)
     val deviceId: StateFlow<String?> = _deviceId
 
+    private val _accessibilityEnabled = MutableStateFlow(false)
+    val accessibilityEnabled: StateFlow<Boolean> = _accessibilityEnabled
+
+    private val _notificationListenerEnabled = MutableStateFlow(false)
+    val notificationListenerEnabled: StateFlow<Boolean> = _notificationListenerEnabled
+
+    private val _currentUser = MutableStateFlow(session.currentUser)
+    val currentUser: StateFlow<AnonUser?> = _currentUser
+
     init {
         agent.statusCallback = { _agentStatus.value = it }
 
@@ -62,10 +72,8 @@ class DashboardViewModel @Inject constructor(
                 _deviceId.value = null
             }
         }
+        refreshPermissionStatus()
     }
-
-    val currentUser: AnonUser?
-        get() = session.currentUser
 
     fun setTab(tab: Int) { _selectedTab.value = tab }
 
@@ -85,7 +93,16 @@ class DashboardViewModel @Inject constructor(
     }
 
     // ---- Accessibility service (keylog) status ----
-    fun isAccessibilityServiceEnabled(): Boolean {
+    // These are synchronous binder calls, so they run off the main thread and are
+    // cached in StateFlow — never read them directly from composition.
+    fun refreshPermissionStatus() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _accessibilityEnabled.value = checkAccessibilityServiceEnabled()
+            _notificationListenerEnabled.value = checkNotificationListenerEnabled()
+        }
+    }
+
+    private fun checkAccessibilityServiceEnabled(): Boolean {
         val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
         val target = android.content.ComponentName(context, KeylogAccessibilityService::class.java)
         return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
@@ -95,6 +112,11 @@ class DashboardViewModel @Inject constructor(
             }
     }
 
+    private fun checkNotificationListenerEnabled(): Boolean {
+        val enabled = NotificationManagerCompat.getEnabledListenerPackages(context)
+        return enabled.contains(context.packageName)
+    }
+
     fun openAccessibilitySettings() {
         val intent = android.content.Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -102,11 +124,6 @@ class DashboardViewModel @Inject constructor(
     }
 
     // ---- Notification listener service status ----
-    fun isNotificationListenerEnabled(): Boolean {
-        val enabled = NotificationManagerCompat.getEnabledListenerPackages(context)
-        return enabled.contains(context.packageName)
-    }
-
     fun openNotificationAccessSettings() {
         val intent = android.content.Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
         intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -122,6 +139,7 @@ class DashboardViewModel @Inject constructor(
             }
             session.clearToken()
             session.setCurrentUser(null)
+            _currentUser.value = null
         }
     }
 }

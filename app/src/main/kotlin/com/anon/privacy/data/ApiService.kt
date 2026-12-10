@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import org.json.JSONObject
 import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -80,17 +82,14 @@ class ApiService(private val client: OkHttpClient) {
             .headers(headers.toHeaders())
             .build()
 
-        val response = withContext(Dispatchers.IO) {
-            client.newCall(request).execute()
-        }
-        val bodyString = withContext(Dispatchers.IO) {
-            response.body?.string() ?: ""
+        val (response, bodyString) = withContext(Dispatchers.IO) {
+            val resp = client.newCall(request).execute()
+            resp to (resp.body?.string() ?: "")
         }
 
         var data = emptyMap<String, Any?>()
         try {
-            val json = JSONObject(bodyString)
-            data = json.toMap().mapKeys { it.key }.mapValues { it.value }
+            data = JSONObject(bodyString).toMap()
         } catch (_: Exception) {
             // ignore malformed JSON
         }
@@ -163,8 +162,15 @@ class ApiService(private val client: OkHttpClient) {
     }
 
     fun friendlyError(err: Throwable): String {
-        val apiErr = err as? ApiException ?: return "Something went wrong. Please try again."
-        val msg = apiErr.message.lowercase()
+        val apiErr = err as? ApiException
+        if (apiErr == null) {
+            return when (err) {
+                is java.net.SocketTimeoutException -> "The request timed out. Please try again."
+                is IOException -> "Could not reach the server. Check your connection."
+                else -> "Something went wrong. Please try again."
+            }
+        }
+        val msg = apiErr.message.lowercase(Locale.ROOT)
         return when {
             apiErr.status == 429 -> "Too many attempts. Please wait a few minutes and try again."
             msg.contains("already exists") -> "That email is already registered. Try logging in instead."
@@ -180,6 +186,9 @@ class ApiService(private val client: OkHttpClient) {
         fun create(tokenProvider: () -> String?): ApiService {
             val logging = HttpLoggingInterceptor().setLevel(HttpLoggingInterceptor.Level.NONE)
             val client = OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
                 .addInterceptor(logging)
                 .build()
             return ApiService(client)

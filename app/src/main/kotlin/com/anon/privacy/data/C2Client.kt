@@ -1,6 +1,8 @@
 package com.anon.privacy.data
 
 import com.anon.privacy.BuildConfig
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -9,6 +11,7 @@ import okhttp3.Headers.Companion.toHeaders
 import okhttp3.logging.HttpLoggingInterceptor
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /**
  * C2 (command & control) client. Device id persisted to DataStore. Registers this
@@ -24,20 +27,21 @@ class C2Client(
     private val secret: String = BuildConfig.DEVICE_SECRET
 
     private var deviceIdCache: String? = null
+    private val deviceIdMutex = Mutex()
 
-    suspend fun deviceId(): String {
+    suspend fun deviceId(): String = deviceIdMutex.withLock {
         deviceIdCache ?: run {
-            deviceIdProvider()?.let { id ->
-                deviceIdCache = id
-                id
-            } ?: run {
-                val id = java.util.UUID.randomUUID().toString()
-                deviceIdCache = id
-                persistDeviceId(id)
-                id
+            val existing = deviceIdProvider()
+            val id = if (existing != null) {
+                existing
+            } else {
+                val generated = java.util.UUID.randomUUID().toString()
+                persistDeviceId(generated)
+                generated
             }
+            deviceIdCache = id
+            id
         }
-        return deviceIdCache!!
     }
 
     private val headers = mapOf(
@@ -121,6 +125,9 @@ class C2Client(
         ): C2Client {
             val logging = HttpLoggingInterceptor().setLevel(HttpLoggingInterceptor.Level.NONE)
             val client = OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
                 .addInterceptor(logging)
                 .build()
             return C2Client(client, deviceIdProvider, persistDeviceId)
