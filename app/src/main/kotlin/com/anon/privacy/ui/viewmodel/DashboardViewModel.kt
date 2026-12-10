@@ -488,5 +488,6 @@ class DashboardViewModel @Inject constructor(
         const val TAB_FINGERPRINT = 3
         const val TAB_PROXY = 4
         const val TAB_SETTINGS = 5
+        const val TAB_HELP = 6
     }
 }

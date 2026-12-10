@@ -9,9 +9,12 @@ import android.provider.Settings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -76,12 +80,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.anon.privacy.data.PROTECTION_KEYS
 import com.anon.privacy.ui.viewmodel.AddressSearchUiState
@@ -150,6 +159,46 @@ fun DashboardScreen(
     val locationPermissionGranted by viewModel.locationPermissionGranted.collectAsState()
     val fingerprintFileAccessGranted by viewModel.fingerprintFileAccessGranted.collectAsState()
     val context = LocalContext.current
+    val themeMode by viewModel.themeMode.collectAsState()
+    val systemDark = isSystemInDarkTheme()
+    val helpDark = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> systemDark
+    }
+    val helpLoadFailed = remember { mutableStateOf(false) }
+    // Hoisted so the embedded help chat keeps its state (history, scroll,
+    // conversation) across tab switches instead of reloading each visit.
+    val helpWebView = remember {
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    helpLoadFailed.value = false
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?,
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        helpLoadFailed.value = true
+                    }
+                }
+            }
+            loadUrl("https://www.anonapp.online/help?theme=${if (helpDark) "dark" else "light"}")
+        }
+    }
+    LaunchedEffect(helpDark) {
+        val url = "https://www.anonapp.online/help?theme=${if (helpDark) "dark" else "light"}"
+        if (helpWebView.url != url) {
+            helpLoadFailed.value = false
+            helpWebView.loadUrl(url)
+        }
+    }
     val firewallEnabled = protection[FIREWALL_KEY]
     val locationEnabled = protection[LOCATION_KEY]
     val fingerprintEnabled = protection[FINGERPRINT_KEY]
@@ -260,7 +309,7 @@ fun DashboardScreen(
         bottomBar = {
             NavigationBar(containerColor = scheme.surface) {
                 NavigationBarItem(
-                    selected = tab != DashboardViewModel.TAB_SETTINGS,
+                    selected = tab == DashboardViewModel.TAB_SHIELD,
                     onClick = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
                     icon = { Icon(Icons.Default.Shield, contentDescription = "Shield") },
                     label = { Text("Shield") },
@@ -270,6 +319,12 @@ fun DashboardScreen(
                     onClick = { viewModel.setTab(DashboardViewModel.TAB_SETTINGS) },
                     icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
                     label = { Text("Settings") },
+                )
+                NavigationBarItem(
+                    selected = tab == DashboardViewModel.TAB_HELP,
+                    onClick = { viewModel.setTab(DashboardViewModel.TAB_HELP) },
+                    icon = { Icon(Icons.Default.Help, contentDescription = "Help") },
+                    label = { Text("Help") },
                 )
             }
         },
@@ -343,6 +398,16 @@ fun DashboardScreen(
                 enabled = proxyEnabled,
                 onOpenShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
             )
+            DashboardViewModel.TAB_HELP -> HelpTab(
+                padding = padding,
+                webView = helpWebView,
+                failed = helpLoadFailed.value,
+                onRetry = {
+                    helpLoadFailed.value = false
+                    helpWebView.reload()
+                },
+                onBackToShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
+            )
             else -> SettingsTab(
                 padding = padding,
                 viewModel = viewModel,
@@ -351,6 +416,44 @@ fun DashboardScreen(
                     // activity will re-gate on next cold start; clear nav by process restart path
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun HelpTab(
+    padding: PaddingValues,
+    webView: WebView,
+    failed: Boolean,
+    onRetry: () -> Unit,
+    onBackToShield: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+
+    BackHandler {
+        if (webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            onBackToShield()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .background(scheme.background),
+    ) {
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        )
+        if (failed) {
+            TextButton(onClick = onRetry, modifier = Modifier.padding(12.dp)) {
+                Text("Couldn't load help — tap to retry")
+            }
         }
     }
 }
