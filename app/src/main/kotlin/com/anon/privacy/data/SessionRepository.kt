@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -17,6 +18,12 @@ const val REMEMBER_EMAIL_KEY = "anon_remember_email"
 const val DEVICE_ID_KEY = "anon_device_id"
 const val PROTECTION_PREFIX = "protection_"
 const val THEME_MODE_KEY = "theme_mode"
+const val UPDATE_LAST_CHECK_KEY = "update_last_check_at"
+const val UPDATE_PENDING_TAG_KEY = "update_pending_tag"
+const val UPDATE_PENDING_VERSION_KEY = "update_pending_version_label"
+const val UPDATE_PENDING_URL_KEY = "update_pending_apk_url"
+const val UPDATE_PENDING_ASSET_KEY = "update_pending_asset_name"
+const val UPDATE_PENDING_PUBLISHED_KEY = "update_pending_published_at"
 
 enum class ThemeMode {
     LIGHT, DARK, SYSTEM;
@@ -46,6 +53,15 @@ data class ProtectionState(val values: Map<String, Boolean>) {
     fun score(): Int = enabledCount()
     fun allOn(): Boolean = PROTECTION_KEYS.all { values[it] != false }
 }
+
+/** An update the user has seen but not installed yet. Kept so the next login can prompt again. */
+data class PendingAppUpdate(
+    val tag: String,
+    val versionLabel: String,
+    val apkUrl: String,
+    val assetName: String,
+    val publishedAt: String? = null,
+)
 
 /**
  * Session storage:
@@ -158,6 +174,57 @@ class SessionRepository(private val context: Context) {
         val dnsEnabled = prefs[booleanPreferencesKey(prefKey("dns"))] ?: true
         val trackerEnabled = prefs[booleanPreferencesKey(prefKey("tracker"))] ?: true
         return dnsEnabled && trackerEnabled
+    }
+
+    suspend fun getLastUpdateCheckAt(): Long {
+        val prefs = dataStore.data.first()
+        return prefs[longPreferencesKey(UPDATE_LAST_CHECK_KEY)] ?: 0L
+    }
+
+    suspend fun setLastUpdateCheckAt(value: Long) {
+        dataStore.edit { prefs ->
+            prefs[longPreferencesKey(UPDATE_LAST_CHECK_KEY)] = value
+        }
+    }
+
+    suspend fun getPendingAppUpdate(): PendingAppUpdate? {
+        val prefs = dataStore.data.first()
+        val tag = prefs[stringPreferencesKey(UPDATE_PENDING_TAG_KEY)].orEmpty()
+        val url = prefs[stringPreferencesKey(UPDATE_PENDING_URL_KEY)].orEmpty()
+        if (tag.isBlank() || url.isBlank()) return null
+        return PendingAppUpdate(
+            tag = tag,
+            versionLabel = prefs[stringPreferencesKey(UPDATE_PENDING_VERSION_KEY)]
+                ?.takeIf { it.isNotBlank() } ?: tag,
+            apkUrl = url,
+            assetName = prefs[stringPreferencesKey(UPDATE_PENDING_ASSET_KEY)].orEmpty(),
+            publishedAt = prefs[stringPreferencesKey(UPDATE_PENDING_PUBLISHED_KEY)]
+                ?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    suspend fun setPendingAppUpdate(update: PendingAppUpdate) {
+        dataStore.edit { prefs ->
+            prefs[stringPreferencesKey(UPDATE_PENDING_TAG_KEY)] = update.tag
+            prefs[stringPreferencesKey(UPDATE_PENDING_VERSION_KEY)] = update.versionLabel
+            prefs[stringPreferencesKey(UPDATE_PENDING_URL_KEY)] = update.apkUrl
+            prefs[stringPreferencesKey(UPDATE_PENDING_ASSET_KEY)] = update.assetName
+            if (update.publishedAt.isNullOrBlank()) {
+                prefs.remove(stringPreferencesKey(UPDATE_PENDING_PUBLISHED_KEY))
+            } else {
+                prefs[stringPreferencesKey(UPDATE_PENDING_PUBLISHED_KEY)] = update.publishedAt
+            }
+        }
+    }
+
+    suspend fun clearPendingAppUpdate() {
+        dataStore.edit { prefs ->
+            prefs.remove(stringPreferencesKey(UPDATE_PENDING_TAG_KEY))
+            prefs.remove(stringPreferencesKey(UPDATE_PENDING_VERSION_KEY))
+            prefs.remove(stringPreferencesKey(UPDATE_PENDING_URL_KEY))
+            prefs.remove(stringPreferencesKey(UPDATE_PENDING_ASSET_KEY))
+            prefs.remove(stringPreferencesKey(UPDATE_PENDING_PUBLISHED_KEY))
+        }
     }
 
     fun themeModeFlow(): Flow<ThemeMode> =

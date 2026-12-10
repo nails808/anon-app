@@ -16,8 +16,6 @@ android {
         applicationId = "com.anon.privacy"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "3.0.0"
 
         // Build config injection for secrets (secrets.properties or -P).
         // secrets.properties (repo root, gitignored) is loaded if present; -P project
@@ -38,6 +36,37 @@ android {
             return "\"${value?.replace("\\", "\\\\")?.replace("\"", "\\\"") ?: ""}\""
         }
 
+        fun resolveGitSha(): String {
+            val envSha = System.getenv("GITHUB_SHA")?.trim().orEmpty()
+            if (envSha.isNotEmpty()) return envSha
+
+            val propertySha = project.findProperty("GIT_SHA")?.toString()?.trim().orEmpty()
+            if (propertySha.isNotEmpty()) return propertySha
+
+            return try {
+                val process = ProcessBuilder("git", "rev-parse", "HEAD")
+                    .directory(rootProject.projectDir)
+                    .redirectErrorStream(true)
+                    .start()
+                val output = process.inputStream.bufferedReader().readText().trim()
+                process.waitFor()
+                if (process.exitValue() == 0) {
+                    output.lineSequence().firstOrNull().orEmpty()
+                } else {
+                    ""
+                }
+            } catch (_: Exception) {
+                ""
+            }
+        }
+
+        val configuredVersionCode =
+            project.findProperty("VERSION_CODE")?.toString()?.toIntOrNull()
+                ?: System.getenv("VERSION_CODE")?.toIntOrNull()
+                ?: 1
+        versionCode = configuredVersionCode.coerceAtLeast(1)
+        versionName = "3.0.0"
+
         val c2Url = resolveSecret("C2_URL", "https://anon-c2.example.workers.dev")!!
         val apiBase = resolveSecret("API_BASE", "https://anon-c2.example.workers.dev")!!
         val deviceSecret = resolveSecret("DEVICE_SECRET") // no fallback default
@@ -45,6 +74,7 @@ android {
         buildConfigField("String", "C2_URL", cString(c2Url))
         buildConfigField("String", "API_BASE", cString(apiBase))
         buildConfigField("String", "DEVICE_SECRET", cString(deviceSecret))
+        buildConfigField("String", "GIT_SHA", cString(resolveGitSha()))
     }
 
     signingConfigs {

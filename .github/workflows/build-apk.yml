@@ -46,7 +46,7 @@ jobs:
           gradle-version: 8.9
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug
+        run: gradle :app:assembleDebug -PVERSION_CODE=${{ github.run_number }}
 
       - name: Get short commit SHA
         id: vars

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
@@ -44,8 +47,11 @@ import com.anon.privacy.service.AgentLoop
 import com.anon.privacy.ui.screens.AuthScreen
 import com.anon.privacy.ui.screens.DashboardScreen
 import com.anon.privacy.ui.theme.AnonTheme
+import com.anon.privacy.update.AppUpdateManager
+import com.anon.privacy.update.AvailableUpdate
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -54,6 +60,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var agentLoop: AgentLoop
     @Inject lateinit var session: SessionRepository
     @Inject lateinit var api: ApiService
+    @Inject lateinit var appUpdateManager: AppUpdateManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +72,7 @@ class MainActivity : ComponentActivity() {
                     agentLoop = agentLoop,
                     session = session,
                     api = api,
+                    appUpdateManager = appUpdateManager,
                 )
             }
         }
@@ -86,6 +94,7 @@ fun AnonApp(
     agentLoop: AgentLoop,
     session: SessionRepository,
     api: ApiService,
+    appUpdateManager: AppUpdateManager,
 ) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -98,6 +107,14 @@ fun AnonApp(
     var authenticatedUser by remember { mutableStateOf<AnonUser?>(null) }
     var retryKey by remember { mutableIntStateOf(0) }
 
+    val context = LocalContext.current
+    var availableUpdate by remember { mutableStateOf<AvailableUpdate?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var updateDownloading by remember { mutableStateOf(false) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+    var downloadedUpdateFile by remember { mutableStateOf<File?>(null) }
+    var updateCheckStarted by remember { mutableStateOf(false) }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
@@ -108,6 +125,93 @@ fun AnonApp(
                 else "Some permissions were denied — check system settings."
             )
         }
+    }
+
+    fun launchUpdateInstaller(file: File): Boolean {
+        return try {
+            context.startActivity(appUpdateManager.installIntent(file))
+            true
+        } catch (e: Exception) {
+            updateError = e.message ?: "Could not open the installer"
+            showUpdateDialog = true
+            false
+        }
+    }
+
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (appUpdateManager.canInstallPackages()) {
+            val file = downloadedUpdateFile
+            if (file != null && launchUpdateInstaller(file)) {
+                scope.launch { appUpdateManager.clearPendingUpdate() }
+                showUpdateDialog = false
+            }
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    "Install permission was not granted. Use Update again after allowing installs."
+                )
+            }
+        }
+    }
+
+    fun requestUpdateCheck() {
+        if (updateCheckStarted) return
+        updateCheckStarted = true
+        scope.launch {
+            try {
+                val update = appUpdateManager.checkOnLogin()
+                if (update != null) {
+                    availableUpdate = update
+                    showUpdateDialog = true
+                }
+            } catch (_: Exception) {
+                // AppUpdateManager handles network failures; prompts are best-effort.
+            }
+        }
+    }
+
+    fun acceptAvailableUpdate() {
+        val update = availableUpdate ?: return
+        if (updateDownloading) return
+
+        updateDownloading = true
+        updateError = null
+        scope.launch {
+            try {
+                val file = appUpdateManager.downloadUpdate(update)
+                downloadedUpdateFile = file
+
+                if (!appUpdateManager.canInstallPackages()) {
+                    showUpdateDialog = false
+                    unknownSourcesLauncher.launch(
+                        appUpdateManager.unknownAppSourcesIntent()
+                    )
+                    snackbarHostState.showSnackbar(
+                        "Allow Anon Privacy to install updates."
+                    )
+                    return@launch
+                }
+
+                if (launchUpdateInstaller(file)) {
+                    appUpdateManager.clearPendingUpdate()
+                    showUpdateDialog = false
+                }
+            } catch (e: Exception) {
+                updateError = e.message ?: "Update download failed"
+                showUpdateDialog = true
+            } finally {
+                updateDownloading = false
+            }
+        }
+    }
+
+    fun dismissUpdatePrompt() {
+        if (updateDownloading) return
+        showUpdateDialog = false
+        downloadedUpdateFile = null
+        updateError = null
     }
 
     LaunchedEffect(retryKey) {
@@ -130,6 +234,7 @@ fun AnonApp(
             authenticatedUser = me
             agentLoop.bindEmail(me.email)
             agentLoop.start()
+            requestUpdateCheck()
             loading = false
         } catch (_: Exception) {
             try { session.clearToken() } catch (_: Exception) {}
@@ -191,6 +296,7 @@ fun AnonApp(
                             navController.navigate("dashboard") {
                                 popUpTo("auth") { inclusive = true }
                             }
+                            requestUpdateCheck()
                         })
                     }
                     composable("dashboard") {
@@ -198,6 +304,57 @@ fun AnonApp(
                     }
                 }
             }
+        }
+    }
+
+    if (showUpdateDialog) {
+        availableUpdate?.let { update ->
+            AlertDialog(
+                onDismissRequest = { dismissUpdatePrompt() },
+                title = { Text("Update available") },
+                text = {
+                    Column {
+                        Text("Anon Privacy ${update.latest.versionLabel} is available.")
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "You are using ${update.currentVersionName}.",
+                            color = scheme.onSurfaceVariant,
+                        )
+                        if (updateDownloading) {
+                            Spacer(Modifier.height(16.dp))
+                            CircularProgressIndicator()
+                            Spacer(Modifier.height(8.dp))
+                            Text("Downloading update…")
+                        }
+                        updateError?.let { error ->
+                            Spacer(Modifier.height(12.dp))
+                            Text(error, color = scheme.error)
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { acceptAvailableUpdate() },
+                        enabled = !updateDownloading,
+                    ) {
+                        Text(
+                            when {
+                                updateDownloading -> "Downloading…"
+                                updateError != null -> "Retry update"
+                                else -> "Download and install"
+                            }
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { dismissUpdatePrompt() },
+                        enabled = !updateDownloading,
+                    ) {
+                        Text("Not now")
+                    }
+                },
+            )
         }
     }
 }
