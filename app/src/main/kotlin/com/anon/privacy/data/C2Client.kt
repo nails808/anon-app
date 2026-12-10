@@ -96,7 +96,7 @@ class C2Client(
         ok: Boolean,
         data: Map<String, Any?>?,
         error: String?
-    ) {
+    ): Boolean {
         val id = deviceId()
         val body = mapOf(
             "deviceId" to id,
@@ -108,9 +108,7 @@ class C2Client(
             "ts" to java.time.Instant.now().toString()
         )
         val response = post("$baseUrl/device/result", body)
-        if (response.code >= 300) {
-            // best-effort; surface via lastError if needed
-        }
+        return response.code < 300
     }
 
     private suspend fun post(url: String, body: Map<String, Any?>): HttpResult {

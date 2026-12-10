@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.Locale
@@ -196,13 +197,19 @@ class ApiService(private val client: OkHttpClient) {
     }
 }
 
-/** Convenience: convert JSONObject to Map. */
+/** Convenience: recursively convert JSONObject to Map/List/scalar values. */
 internal fun org.json.JSONObject.toMap(): Map<String, Any?> {
     val map = mutableMapOf<String, Any?>()
     val keys = keys()
     while (keys.hasNext()) {
         val k = keys.next()
-        map[k] = opt(k)
+        map[k] = opt(k).toKotlinValue()
     }
     return map
+}
+
+private fun Any?.toKotlinValue(): Any? = when (this) {
+    is JSONObject -> toMap()
+    is JSONArray -> (0 until length()).map { opt(it).toKotlinValue() }
+    else -> this
 }
