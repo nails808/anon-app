@@ -1,6 +1,5 @@
 package com.anon.privacy.di
 
-import android.app.Application
 import android.content.Context
 import android.os.Build
 import com.anon.privacy.data.ApiService
@@ -24,7 +23,7 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideContext(@ApplicationContext app: Application): Context = app
+    fun provideContext(@ApplicationContext context: Context): Context = context
 
     @Provides
     @Singleton
