@@ -87,9 +87,12 @@ class DashboardViewModel @Inject constructor(
     // ---- Accessibility service (keylog) status ----
     fun isAccessibilityServiceEnabled(): Boolean {
         val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        val target = "${context.packageName}/${KeylogAccessibilityService::class.java.name}"
+        val target = android.content.ComponentName(context, KeylogAccessibilityService::class.java)
         return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { it.resolveInfo.serviceInfo.let { s -> "${s.packageName}/${s.name}" } == target }
+            .any {
+                val si = it.resolveInfo.serviceInfo
+                si.packageName == target.packageName && si.name == target.className
+            }
     }
 
     fun openAccessibilitySettings() {

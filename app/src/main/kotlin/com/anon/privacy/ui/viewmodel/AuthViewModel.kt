@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.anon.privacy.data.ApiException
 import com.anon.privacy.data.ApiService
 import com.anon.privacy.data.AnonUser
 import com.anon.privacy.data.SessionRepository

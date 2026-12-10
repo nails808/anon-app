@@ -45,8 +45,6 @@ import com.anon.privacy.ui.screens.AuthScreen
 import com.anon.privacy.ui.screens.DashboardScreen
 import com.anon.privacy.ui.theme.AnonTheme
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 

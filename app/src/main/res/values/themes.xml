@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- XML theme used only for the splash/window background. Compose UI uses
-         AnonTheme.kt (MaterialTheme with Material 3) for its colors and
-         typography. -->
-    <style name="Theme.Anon" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="android:windowBackground">#08070E</item>
+    <!-- Window theme only; Compose uses MaterialTheme (standard M3 / dynamic). -->
+    <style name="Theme.Anon" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 
     <style name="Theme.Anon.Splash" parent="Theme.Anon">

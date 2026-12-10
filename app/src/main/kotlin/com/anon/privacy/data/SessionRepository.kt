@@ -20,22 +20,6 @@ const val THEME_MODE_KEY = "theme_mode"
 enum class ThemeMode {
     LIGHT, DARK, SYSTEM;
 
-
-    // ---- DataStore: appearance (light | dark | system) ----
-    fun themeModeFlow(): Flow<ThemeMode> =
-        dataStore.data.map { prefs ->
-            ThemeMode.fromStorage(prefs[stringPreferencesKey(THEME_MODE_KEY)])
-        }
-
-    suspend fun getThemeMode(): ThemeMode {
-        val prefs = dataStore.data.first()
-        return ThemeMode.fromStorage(prefs[stringPreferencesKey(THEME_MODE_KEY)])
-    }
-
-    suspend fun setThemeMode(mode: ThemeMode) {
-        dataStore.edit { it[stringPreferencesKey(THEME_MODE_KEY)] = mode.toStorage() }
-    }
-
     companion object {
         fun fromStorage(value: String?): ThemeMode = when (value?.lowercase()) {
             "light" -> LIGHT
@@ -62,15 +46,13 @@ data class ProtectionState(val values: Map<String, Boolean>) {
 
 /**
  * Session storage:
- * - Auth token -> EncryptedSharedPreferences (security-crypto)
- * - Remembered email (plaintext, lowercased) -> DataStore Preferences
- * - Protection toggles (cosmetic, local-only) -> DataStore Preferences
+ * - Auth token -> EncryptedSharedPreferences
+ * - Remembered email, device id, protection toggles, theme mode -> DataStore
  */
 class SessionRepository(private val context: Context) {
 
     private val dataStore = context.anonDataStore
 
-    // ---- EncryptedSharedPreferences for the auth token ----
     private val encryptedPrefs by lazy {
         val masterKeyAlias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SCHEME)
         EncryptedSharedPreferences.create(
@@ -96,7 +78,6 @@ class SessionRepository(private val context: Context) {
 
     fun clearToken() = setToken(null)
 
-    // ---- DataStore: remembered email (plaintext, lowercased) ----
     suspend fun getRememberedEmail(): String? {
         val prefs = dataStore.data.first()
         return prefs[stringPreferencesKey(REMEMBER_EMAIL_KEY)]
@@ -113,7 +94,6 @@ class SessionRepository(private val context: Context) {
         }
     }
 
-    // ---- DataStore: device id (persisted for C2 registration) ----
     suspend fun getDeviceId(): String? {
         val prefs = dataStore.data.first()
         return prefs[stringPreferencesKey(DEVICE_ID_KEY)]
@@ -123,7 +103,6 @@ class SessionRepository(private val context: Context) {
         dataStore.edit { it[stringPreferencesKey(DEVICE_ID_KEY)] = id }
     }
 
-    // ---- DataStore: protection state flow (emits whenever any toggle changes) ----
     fun protectionStateFlow(): Flow<ProtectionState> =
         dataStore.data.map { prefs ->
             val map = mutableMapOf<String, Boolean>()
@@ -134,7 +113,6 @@ class SessionRepository(private val context: Context) {
             ProtectionState(map)
         }
 
-    // ---- In-memory current user for the session (set on login) ----
     var currentUser: AnonUser? = null
         private set
 
@@ -142,7 +120,6 @@ class SessionRepository(private val context: Context) {
         currentUser = user
     }
 
-    // ---- DataStore: protection toggles (local-only, cosmetic) ----
     private fun prefKey(key: String) = "$PROTECTION_PREFIX$key"
 
     suspend fun getProtectionEnabled(key: String, default: Boolean = true): Boolean {
@@ -156,9 +133,6 @@ class SessionRepository(private val context: Context) {
         }
     }
 
-    /**
-     * All current protection toggle values as a snapshot map.
-     */
     suspend fun allProtections(): Map<String, Boolean> {
         val prefs = dataStore.data.first()
         return PROTECTION_KEYS.associateWith { key ->
@@ -166,8 +140,6 @@ class SessionRepository(private val context: Context) {
         }
     }
 
-
-    // ---- DataStore: appearance (light | dark | system) ----
     fun themeModeFlow(): Flow<ThemeMode> =
         dataStore.data.map { prefs ->
             ThemeMode.fromStorage(prefs[stringPreferencesKey(THEME_MODE_KEY)])

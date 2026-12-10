@@ -71,9 +71,12 @@ object AppModule {
             nativeHost = nativeHost,
             context = context,
             registerMeta = {
-                // best-effort remembered email (not used in meta map currently)
-                runCatching { sessionRepository.getRememberedEmail() }
-                buildDeviceMeta(context)
+                val email = try {
+                    sessionRepository.getRememberedEmail()
+                } catch (_: Exception) {
+                    null
+                }
+                buildDeviceMeta(context) + if (email != null) mapOf("email" to email) else emptyMap()
             }
         )
     }

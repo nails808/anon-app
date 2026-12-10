@@ -19,7 +19,7 @@ import kotlin.coroutines.resumeWithException
 const val JSON = "application/json; charset=utf-8".toMediaTypeOrNull()
 
 class ApiException(
-    val message: String,
+    override val message: String,
     val status: Int? = null,
     cause: Throwable? = null
 ) : Exception(message, cause)
