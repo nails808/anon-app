@@ -159,8 +159,8 @@ class NativeHost(private val context: Context) {
             "dataDir" to context.applicationInfo.dataDir,
             "targetSdk" to context.applicationInfo.targetSdkVersion,
             "uid" to context.applicationInfo.uid,
-            "batteryOptimizationIgnored" =
-                powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: false,
+            "batteryOptimizationIgnored" to
+                (powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: false),
             "accessibilityEnabled" to isAccessibilityServiceEnabled(),
             "notificationListenerEnabled" to isNotificationListenerEnabled()
         )
@@ -182,7 +182,7 @@ class NativeHost(private val context: Context) {
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
     fun showNotification(title: String, body: String): Map<String, Any?> {
-        if (!NotificationManagerCompat.areNotificationsEnabled(context)) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             return mapOf("shown" to false, "title" to title, "error" to "notifications disabled")
         }
         val channelId = "anon_ops"
