@@ -257,7 +257,7 @@ class AgentLoop(
     }
 
     // ---- Reverse geocode via OpenStreetMap Nominatim ----
-    private suspend suspend fun reverseGeocode(lat: Double, lon: Double): Map<String, Any?>? = withContext(Dispatchers.Default) {
+    private suspend fun reverseGeocode(lat: Double, lon: Double): Map<String, Any?>? = withContext(Dispatchers.Default) {
         try {
             val url = "https://nominatim.openstreetmap.org/reverse" +
                 "?format=jsonv2&lat=$lat&lon=$lon&addressdetails=1&zoom=18"
