@@ -1016,7 +1016,6 @@ private fun GpsTab(
                         onValueChange = onQueryChange,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Address or place") },
-                        placeholder = { Text("City, street, or place") },
                         singleLine = true,
                     )
                     Spacer(Modifier.height(12.dp))
@@ -1123,7 +1122,7 @@ private fun GpsTab(
         item {
             Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
                 Text(
-                    text = "Saved locations are stored on this device and restored on your next login. Address search uses OpenStreetMap Nominatim.",
+                    text = "Saved locations are stored on this device. Address search uses OpenStreetMap Nominatim.",
                     style = type.bodyMedium,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
@@ -1259,7 +1258,7 @@ private fun FingerprintTab(
                     supportingContent = {
                         Text(
                             savedUserAgent?.userAgent
-                                ?: "Your saved choice will persist on your next login.",
+                                ?: "Choose a user agent and save your selection.",
                             style = type.labelSmall,
                         )
                     },
@@ -1343,7 +1342,6 @@ private fun FingerprintTab(
                         onValueChange = onCustomUserAgentChange,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Custom user agent") },
-                        placeholder = { Text("Paste a Chrome user-agent string") },
                         minLines = 3,
                     )
                 }
@@ -1389,7 +1387,7 @@ private fun FingerprintTab(
         item {
             Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
                 Text(
-                    text = "Saving stores this selection on this device for your next login.",
+                    text = "Saving stores this selection on this device.",
                     style = type.bodyMedium,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
@@ -1442,7 +1440,7 @@ private fun ProxyTab(
                     )
                     Text(
                         text = if (enabled) {
-                            "Proxy is on and saved on this device. It will remain on after your next login."
+                            "Proxy is turned on."
                         } else {
                             "Turn on Proxy path in Shield to route traffic through a random online proxy node."
                         },
@@ -1460,7 +1458,7 @@ private fun ProxyTab(
                     supportingContent = {
                         Text(
                             if (enabled) {
-                                "Active on this device · Restored on login"
+                                "Active on this device"
                             } else {
                                 "Off · Turn on Proxy path in Shield"
                             },
@@ -1475,25 +1473,6 @@ private fun ProxyTab(
                         )
                     },
                 )
-            }
-        }
-
-        item {
-            Spacer(Modifier.height(4.dp))
-            Text("Routing", style = type.titleMedium, color = scheme.primary)
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("• Routes traffic through a random online proxy node.", style = type.bodyMedium)
-                    Text("• Reassigns another node if the assigned node goes offline.", style = type.bodyMedium)
-                    Text("• No proxy is assigned when only one user is online.", style = type.bodyMedium)
-                }
             }
         }
 

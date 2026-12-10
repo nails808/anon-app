@@ -102,7 +102,6 @@ fun AuthScreen(onAuthenticated: (AnonUser) -> Unit) {
                 onValueChange = viewModel::updateEmail,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Email") },
-                placeholder = { Text("you@example.com") },
                 leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                 singleLine = true,
                 isError = viewModel.fieldErrors["email"] != null,
