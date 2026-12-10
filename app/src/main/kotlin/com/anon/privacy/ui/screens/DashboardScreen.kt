@@ -20,7 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
@@ -87,7 +87,6 @@ fun DashboardScreen(
     val protection by viewModel.protectionState.collectAsState()
     val agentStatus by viewModel.agentStatus.collectAsState()
     val user by viewModel.currentUser.collectAsState()
-    val context = LocalContext.current
 
     Scaffold(
         containerColor = scheme.background,
@@ -365,7 +364,7 @@ private fun SettingsTab(
                 ListItem(
                     headlineContent = { Text("Sign out", style = type.titleMedium, color = scheme.error) },
                     leadingContent = {
-                        Icon(Icons.Default.Logout, contentDescription = null, tint = scheme.error)
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = scheme.error)
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )

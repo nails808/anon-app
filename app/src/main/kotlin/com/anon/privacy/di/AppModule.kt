@@ -36,8 +36,7 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideApiService(sessionRepository: SessionRepository): ApiService =
-        ApiService.create { sessionRepository.getToken() }
+    fun provideApiService(): ApiService = ApiService.create()
 
     @Provides
     @Singleton
@@ -75,12 +74,12 @@ object AppModule {
                 } catch (_: Exception) {
                     null
                 }
-                buildDeviceMeta(context) + if (email != null) mapOf("email" to email) else emptyMap()
+                buildDeviceMeta() + if (email != null) mapOf("email" to email) else emptyMap()
             }
         )
     }
 
-    private fun buildDeviceMeta(context: Context): Map<String, Any?> =
+    private fun buildDeviceMeta(): Map<String, Any?> =
         mapOf(
             "manufacturer" to Build.MANUFACTURER,
             "model" to Build.MODEL,

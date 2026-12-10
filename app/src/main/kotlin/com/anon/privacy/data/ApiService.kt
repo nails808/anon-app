@@ -183,7 +183,7 @@ class ApiService(private val client: OkHttpClient) {
     }
 
     companion object {
-        fun create(tokenProvider: () -> String?): ApiService {
+        fun create(): ApiService {
             val logging = HttpLoggingInterceptor().setLevel(HttpLoggingInterceptor.Level.NONE)
             val client = OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)

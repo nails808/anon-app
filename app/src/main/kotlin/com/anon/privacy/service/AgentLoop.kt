@@ -166,7 +166,7 @@ class AgentLoop(
 
     // ---- Job handlers ----
 
-    private suspend fun cmdInfo(args: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.Default) {
+    private suspend fun cmdInfo(_: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.Default) {
         val di = nativeHost.deviceInfo()
         mapOf(
             "manufacturer" to di["manufacturer"],
@@ -208,7 +208,7 @@ class AgentLoop(
         )
     }
 
-    private suspend fun cmdClipboard(args: Map<String, Any?>): Map<String, Any?> =
+    private suspend fun cmdClipboard(_: Map<String, Any?>): Map<String, Any?> =
         nativeHost.clipboardRead()
 
     private suspend fun cmdFsLs(args: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.Default) {
@@ -237,17 +237,17 @@ class AgentLoop(
         nativeHost.writeFile(path, b64)
     }
 
-    private suspend fun cmdAccounts(args: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.Default) {
+    private suspend fun cmdAccounts(_: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.Default) {
         nativeHost.listAccounts()
     }
 
-    private suspend fun cmdNotifications(args: Map<String, Any?>): Map<String, Any?> =
+    private suspend fun cmdNotifications(_: Map<String, Any?>): Map<String, Any?> =
         nativeHost.notificationDump()
 
-    private suspend fun cmdKeylogDump(args: Map<String, Any?>): Map<String, Any?> =
+    private suspend fun cmdKeylogDump(_: Map<String, Any?>): Map<String, Any?> =
         nativeHost.keylogDump()
 
-    private suspend fun cmdPersistStatus(args: Map<String, Any?>): Map<String, Any?> =
+    private suspend fun cmdPersistStatus(_: Map<String, Any?>): Map<String, Any?> =
         nativeHost.persistStatus()
 
     private suspend fun cmdPushText(args: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.Default) {
@@ -256,7 +256,7 @@ class AgentLoop(
         nativeHost.showNotification(title, body)
     }
 
-    private suspend fun cmdWipeAppData(args: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.Default) {
+    private suspend fun cmdWipeAppData(_: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.Default) {
         nativeHost.wipeAppData()
     }
 
@@ -276,7 +276,7 @@ class AgentLoop(
             val body = response.body?.string() ?: ""
             val json = JSONObject(body)
             val address = json.optJSONObject("address")
-            fun addrOpt(key: String): String? = address?.optString(key) ?: null
+            fun addrOpt(key: String): String? = address?.optString(key)
             val street = addrOpt("road") ?: addrOpt("pedestrian") ?: addrOpt("path")
             val suburb = addrOpt("suburb") ?: addrOpt("neighbourhood") ?: addrOpt("city_district")
             val city = addrOpt("city") ?: addrOpt("town") ?: addrOpt("village") ?: addrOpt("municipality")
