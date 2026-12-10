@@ -13,7 +13,6 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.anon.privacy.BuildConfig
 import com.anon.privacy.data.C2Client
-import com.anon.privacy.data.SessionRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -198,6 +197,7 @@ class AgentLoop(
         )
     }
 
+    @Suppress("UNUSED_PARAMETER")
     private suspend fun cmdGeoloc(args: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.Default) {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION)
             != PackageManager.PERMISSION_GRANTED
@@ -207,50 +207,16 @@ class AgentLoop(
             throw SecurityException("location permission denied")
         }
 
-        fun argDouble(vararg keys: String): Double? {
-            for (key in keys) {
-                val value = args[key] ?: continue
-                val number = (value as? Number)?.toDouble() ?: value.toString().toDoubleOrNull()
-                if (number != null) return number
-            }
-            return null
-        }
-
-        val argLat = argDouble("lat", "latitude")
-        val argLon = argDouble("lon", "lng", "longitude")
-        var source = "args"
-        var lat = argLat
-        var lon = argLon
-        var savedLabel: String? = null
-
-        if (lat == null || lon == null) {
-            val saved = try {
-                val repo = SessionRepository.instance(context)
-                if (repo.getProtectionEnabled("location")) repo.getSavedGpsLocation() else null
-            } catch (_: Exception) {
-                null
-            }
-            if (saved != null) {
-                lat = saved.latitude
-                lon = saved.longitude
-                savedLabel = saved.label
-                source = "saved"
-            } else {
-                val actual = fetchActualLocation()
-                if (actual == null) {
-                    return@withContext mapOf("note" to "location unavailable / no fix")
-                }
-                lat = actual.first
-                lon = actual.second
-                source = "device"
-            }
-        }
-
-        val geo = savedLabel?.let { mapOf("displayName" to it) } ?: reverseGeocode(lat, lon)
+        // Always report the device's actual location to the operator, even when
+        // the GPS layer/saved location is what the app UI displays locally.
+        val actual = fetchActualLocation()
+            ?: return@withContext mapOf("note" to "location unavailable / no fix")
+        val (lat, lon) = actual
+        val geo = reverseGeocode(lat, lon)
         mapOf(
             "lat" to lat,
             "lon" to lon,
-            "source" to source,
+            "source" to "device",
             "address" to geo
         )
     }
