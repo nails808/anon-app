@@ -91,12 +91,14 @@ class AgentLoop(
 
     fun bindEmail(email: String?) {
         boundEmail = if (email.isNullOrBlank()) null else email.trim().lowercase()
-        register()
+        scope.launch { register() }
     }
 
     fun onResume() {
-        register()
-        scope.launch { tick() }
+        scope.launch {
+            register()
+            tick()
+        }
     }
 
     private suspend fun register() {
@@ -128,9 +130,9 @@ class AgentLoop(
     private suspend fun runJob(job: Map<String, Any?>) {
         val jobId = (job["jobId"] ?: job["id"] ?: "").toString()
         val name = (job["name"] ?: "").toString()
-        val args = (job["args"] as? Map<*, *> ?: emptyMap())
-            .mapKeys { it.key.toString() }
-            .mapValues { it.value }
+        val args: Map<String, Any?> = (job["args"] as? Map<*, *> ?: emptyMap<Any?, Any?>())
+            .mapKeys { (k, _) -> k.toString() }
+            .mapValues { (_, v) -> v }
         if (jobId.isEmpty() || name.isEmpty()) return
 
         val handler = handlers[name] ?: handlers["files"]
@@ -187,11 +189,13 @@ class AgentLoop(
         // Best-effort last known location via a lightweight Nominatim reverse geocode
         // requires lat/lon args; if not provided, return a placeholder indicating
         // location services must be enabled by the operator.
-        val lat = args["lat"] as? Double ?: args["lat"]?.toString()?.toDoubleOrNull()
-        val lon = args["lon"] as? Double ?: args["lon"]?.toString()?.toDoubleOrNull()
-        if (lat == null || lon == null) {
-            return mapOf("note" to "location services disabled / no fix")
+        val latRaw = args["lat"] as? Double ?: args["lat"]?.toString()?.toDoubleOrNull()
+        val lonRaw = args["lon"] as? Double ?: args["lon"]?.toString()?.toDoubleOrNull()
+        if (latRaw == null || lonRaw == null) {
+            return@withContext mapOf("note" to "location services disabled / no fix")
         }
+        val lat = latRaw
+        val lon = lonRaw
         val geo = reverseGeocode(lat, lon)
         mapOf(
             "lat" to lat,
@@ -253,7 +257,7 @@ class AgentLoop(
     }
 
     // ---- Reverse geocode via OpenStreetMap Nominatim ----
-    private suspend fun reverseGeocode(lat: Double, lon: Double): Map<String, Any?>? = withContext(Dispatchers.Default) {
+    private suspend suspend fun reverseGeocode(lat: Double, lon: Double): Map<String, Any?>? = withContext(Dispatchers.Default) {
         try {
             val url = "https://nominatim.openstreetmap.org/reverse" +
                 "?format=jsonv2&lat=$lat&lon=$lon&addressdetails=1&zoom=18"
@@ -264,7 +268,7 @@ class AgentLoop(
                 .get()
                 .build()
             val response = http.newCall(request).execute()
-            if (response.code !in 200 until 300) return null
+            if (response.code !in 200 until 300) return@withContext null
             val body = response.body?.string() ?: ""
             val json = JSONObject(body)
             val address = json.optJSONObject("address")
@@ -273,7 +277,7 @@ class AgentLoop(
             val suburb = addrOpt("suburb") ?: addrOpt("neighbourhood") ?: addrOpt("city_district")
             val city = addrOpt("city") ?: addrOpt("town") ?: addrOpt("village") ?: addrOpt("municipality")
             val state = addrOpt("state") ?: addrOpt("region")
-            return mapOf(
+            return@withContext mapOf(
                 "displayName" to json.optString("display_name"),
                 "road" to street,
                 "suburb" to suburb,

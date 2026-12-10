@@ -52,7 +52,7 @@ class NativeHost(private val context: Context) {
         if (!dir.isDirectory) throw IllegalArgumentException("not a directory: $path")
         val entries = dir.listFiles()
             ?.sortedBy { it.name.lowercase() }
-            .take(300)
+            ?.take(300)
             ?.map { f ->
                 mapOf(
                     "name" to f.name,

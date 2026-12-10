@@ -5,6 +5,7 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Headers.Companion.toHeaders
 import okhttp3.logging.HttpLoggingInterceptor
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +17,7 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-const val JSON = "application/json; charset=utf-8".toMediaTypeOrNull()
+private val JSON = "application/json; charset=utf-8".toMediaTypeOrNull()
 
 class ApiException(
     override val message: String,
@@ -76,7 +77,7 @@ class ApiService(private val client: OkHttpClient) {
         val request = Request.Builder()
             .url("$baseUrl$path")
             .method(method, requestBody)
-            .headers(okhttp3.Headers.of(headers))
+            .headers(headers.toHeaders())
             .build()
 
         val response = withContext(Dispatchers.IO) {

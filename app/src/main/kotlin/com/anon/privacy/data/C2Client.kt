@@ -5,11 +5,10 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Headers.Companion.toHeaders
 import okhttp3.logging.HttpLoggingInterceptor
 import org.json.JSONObject
 import java.io.IOException
-
-const val DEVICE_ID_KEY = "anon_device_id"
 
 /**
  * C2 (command & control) client. Device id persisted to DataStore. Registers this
@@ -60,7 +59,7 @@ class C2Client(
         val response = client.newCall(
             Request.Builder()
                 .url("$baseUrl/device/poll/$id")
-                .headers(okhttp3.Headers.of(headers))
+                .headers(headers.toHeaders())
                 .get()
                 .build()
         ).execute()
@@ -110,7 +109,7 @@ class C2Client(
         val request = Request.Builder()
             .url(url)
             .post(jsonBody)
-            .headers(okhttp3.Headers.of(headers))
+            .headers(headers.toHeaders())
             .build()
         return client.newCall(request).execute()
     }
