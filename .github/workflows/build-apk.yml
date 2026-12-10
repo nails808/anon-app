@@ -73,6 +73,11 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
 
+      - name: Rename release APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/anon.apk
+
       - name: Get short commit SHA
         id: vars
         run: echo "sha_short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
@@ -85,7 +90,7 @@ jobs:
           body: |
             Release APK built from commit `${{ github.sha }}` on `main`.
 
-            **Install:** Download `app-release.apk` from the assets below and sideload it. Package: `com.anon.privacy`.
+            **Install:** Download `anon.apk` from the assets below and sideload it. Package: `com.anon.privacy`.
 
             **Required user setup after install:**
             - Keylog capture: Settings → Accessibility → Installed apps → Anon Privacy → enable the service.
@@ -94,7 +99,7 @@ jobs:
             **Note:** This build is signed with the stable CI signing key when configured, so in-app updates can overwrite prior builds signed with the same key. Keylog and notification
             features require the user to manually enable Accessibility and Notification Listener services
             in system settings before the corresponding C2 jobs return real data.
-          files: app/build/outputs/apk/release/app-release.apk
+          files: dist/anon.apk
           make_latest: true
           fail_on_unmatched_files: false
           generate_release_notes: false
