@@ -23,16 +23,12 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideContext(@ApplicationContext context: Context): Context = context
-
-    @Provides
-    @Singleton
-    fun provideSessionRepository(context: Context): SessionRepository =
+    fun provideSessionRepository(@ApplicationContext context: Context): SessionRepository =
         SessionRepository.instance(context)
 
     @Provides
     @Singleton
-    fun provideNativeHost(context: Context): NativeHost = NativeHost(context)
+    fun provideNativeHost(@ApplicationContext context: Context): NativeHost = NativeHost(context)
 
     @Provides
     @Singleton
@@ -60,7 +56,7 @@ object AppModule {
         scope: CoroutineScope,
         c2: C2Client,
         nativeHost: NativeHost,
-        context: Context,
+        @ApplicationContext context: Context,
         sessionRepository: SessionRepository
     ): AgentLoop {
         return AgentLoop(
