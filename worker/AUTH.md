@@ -2,10 +2,15 @@
 
 Routes on the **same** Worker as C2:
 
-- `POST /api/register`
+- `POST /api/register` — body `{name?, email, password, passwordConfirm?, remember?}`; password must be 8+ characters with an uppercase letter, a lowercase letter and a special character
 - `POST /api/login`
-- `GET  /api/me`
+- `GET  /api/me` — includes `name`, `plan` (`free`/`premium`) and `createdAt`
 - `POST /api/logout`
+- `POST /api/logout-all` — deletes every session for the user
+- `GET  /api/sessions` — the user's live sessions (`id` is `createdAt`, plus a `current` flag; token hashes are never returned)
+- `POST /api/sessions/revoke` — body `{createdAt}`
+- `POST /api/change-password` — body `{currentPassword, newPassword, newPasswordConfirm}`; revokes the user's other sessions
+- `GET  /api/devices` — devices linked to the user (by `user_id` or email)
 
 ## 404 checklist
 

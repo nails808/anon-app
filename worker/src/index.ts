@@ -9,6 +9,17 @@ export interface Env {
 
 const ONLINE_MS = 45_000;
 const SESSION_DAYS = 30;
+// Browser origins allowed to call the auth API cross-origin: the
+// production site plus local Angular dev servers. Operators can add
+// more via the ALLOWED_ORIGINS variable.
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://anonapp.online',
+  'https://www.anonapp.online',
+  'http://localhost:4200',
+  'http://127.0.0.1:4200',
+  'http://localhost:4300',
+  'http://127.0.0.1:4300',
+];
 const JOB_TTL_MS = 24 * 60 * 60 * 1000;
 const JOB_CLAIM_TTL_MS = 5 * 60 * 1000;
 const JOB_MAX_ATTEMPTS = 5;
@@ -57,7 +68,7 @@ function corsHeaders(req: Request, env: Env): HeadersInit {
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean);
-  const allowed = [selfOrigin, ...configured].includes(origin);
+  const allowed = [selfOrigin, ...DEFAULT_ALLOWED_ORIGINS, ...configured].includes(origin);
   return {
     ...(allowed ? { 'Access-Control-Allow-Origin': origin } : {}),
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -201,6 +212,14 @@ function validEmail(email: string): boolean {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+function passwordPolicyError(password: string): string | null {
+  if (password.length < 8) return 'Use at least 8 characters';
+  if (!/[A-Z]/.test(password)) return 'Include at least one uppercase letter';
+  if (!/[a-z]/.test(password)) return 'Include at least one lowercase letter';
+  if (!/[^A-Za-z0-9\s]/.test(password)) return 'Include at least one special character';
+  return null;
+}
+
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -287,18 +306,33 @@ async function userFromToken(env: Env, token: string | null) {
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT s.expires_at, u.id, u.email, u.status
+    `SELECT s.expires_at, u.id, u.email, u.status, u.name, u.plan, u.created_at
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token = ? AND u.status = 'active'`,
   )
     .bind(tokenHash)
-    .first<{ expires_at: number; id: string; email: string; status: string }>();
+    .first<{
+      expires_at: number;
+      id: string;
+      email: string;
+      status: string;
+      name: string | null;
+      plan: string | null;
+      created_at: number;
+    }>();
   if (!row) return null;
   if (row.expires_at < Date.now()) {
     await env.DB.prepare(`DELETE FROM sessions WHERE token = ?`).bind(tokenHash).run();
     return null;
   }
-  return { id: row.id, email: row.email, status: row.status };
+  return {
+    id: row.id,
+    email: row.email,
+    status: row.status,
+    name: row.name ?? null,
+    plan: row.plan || 'free',
+    createdAt: row.created_at,
+  };
 }
 
 type DeviceRow = {
@@ -454,25 +488,32 @@ export default {
         const email = normalizeEmail(reqString(body, 'email', 254));
         if (!validEmail(email)) throw new HttpError(400, 'Enter a valid email address');
         const password = reqPassword(body, 'password');
-        if (password.length < 8) throw new HttpError(400, 'Use at least 8 characters');
+        const policyError = passwordPolicyError(password);
+        if (policyError) throw new HttpError(400, policyError);
         const confirm =
           typeof body.passwordConfirm === 'string' ? body.passwordConfirm : password;
         if (confirm !== password) throw new HttpError(400, 'Passwords do not match');
+        const name = optString(body, 'name', 100) ?? null;
 
         const id = crypto.randomUUID();
         const passwordHash = await hashPassword(password);
         const inserted = await env.DB.prepare(
-          `INSERT INTO users (id, email, password_hash, status, created_at)
-           VALUES (?, ?, ?, 'active', ?)
+          `INSERT INTO users (id, email, password_hash, status, name, plan, created_at)
+           VALUES (?, ?, ?, 'active', ?, 'free', ?)
            ON CONFLICT(email) DO NOTHING
            RETURNING id`,
         )
-          .bind(id, email, passwordHash, Date.now())
+          .bind(id, email, passwordHash, name, Date.now())
           .first<{ id: string }>();
         if (!inserted) throw new HttpError(409, 'already exists');
 
         const token = await createSession(env, id, optBool(body, 'remember', false));
-        return json({ token, user: { id, email, status: 'active' } }, 200, req, env);
+        return json(
+          { token, user: { id, email, name, status: 'active', plan: 'free' } },
+          200,
+          req,
+          env,
+        );
       }
 
       if (path === '/api/login' && req.method === 'POST') {
@@ -480,10 +521,17 @@ export default {
         const email = normalizeEmail(reqString(body, 'email', 254));
         const password = reqPassword(body, 'password');
         const row = await env.DB.prepare(
-          `SELECT id, email, password_hash, status FROM users WHERE email = ?`,
+          `SELECT id, email, password_hash, status, name, plan FROM users WHERE email = ?`,
         )
           .bind(email)
-          .first<{ id: string; email: string; password_hash: string; status: string }>();
+          .first<{
+            id: string;
+            email: string;
+            password_hash: string;
+            status: string;
+            name: string | null;
+            plan: string | null;
+          }>();
 
         const passwordOk = await verifyPassword(password, row?.password_hash ?? DUMMY_PASSWORD_HASH);
         if (!row || !passwordOk) {
@@ -493,7 +541,21 @@ export default {
           return json({ error: 'not available' }, 403, req, env);
         }
         const token = await createSession(env, row.id, optBool(body, 'remember', false));
-        return json({ token, user: { id: row.id, email: row.email, status: row.status } }, 200, req, env);
+        return json(
+          {
+            token,
+            user: {
+              id: row.id,
+              email: row.email,
+              name: row.name ?? null,
+              status: row.status,
+              plan: row.plan || 'free',
+            },
+          },
+          200,
+          req,
+          env,
+        );
       }
 
       if (path === '/api/me' && req.method === 'GET') {
@@ -509,6 +571,106 @@ export default {
           await env.DB.prepare(`DELETE FROM sessions WHERE token = ?`).bind(tokenHash).run();
         }
         return json({ ok: true }, 200, req, env);
+      }
+
+      if (path === '/api/logout-all' && req.method === 'POST') {
+        const user = await userFromToken(env, bearerToken(req));
+        if (!user) return json({ error: 'unauthorized' }, 401, req, env);
+        await env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(user.id).run();
+        return json({ ok: true }, 200, req, env);
+      }
+
+      if (path === '/api/sessions' && req.method === 'GET') {
+        const token = bearerToken(req);
+        const user = await userFromToken(env, token);
+        if (!user || !token) return json({ error: 'unauthorized' }, 401, req, env);
+        const currentHash = await sha256Hex(token);
+        const { results } = await env.DB.prepare(
+          `SELECT token, created_at, expires_at FROM sessions
+           WHERE user_id = ? AND expires_at > ?
+           ORDER BY created_at DESC LIMIT 50`,
+        )
+          .bind(user.id, Date.now())
+          .all<{ token: string; created_at: number; expires_at: number }>();
+        return json(
+          {
+            sessions: results.map((session) => ({
+              id: session.created_at,
+              createdAt: session.created_at,
+              expiresAt: session.expires_at,
+              current: session.token === currentHash,
+            })),
+          },
+          200,
+          req,
+          env,
+        );
+      }
+
+      if (path === '/api/sessions/revoke' && req.method === 'POST') {
+        const user = await userFromToken(env, bearerToken(req));
+        if (!user) return json({ error: 'unauthorized' }, 401, req, env);
+        const body = await readJsonObject(req);
+        const createdAt = body.createdAt;
+        if (typeof createdAt !== 'number' || !Number.isInteger(createdAt) || createdAt <= 0) {
+          throw new HttpError(400, 'invalid createdAt');
+        }
+        await env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND created_at = ?`)
+          .bind(user.id, createdAt)
+          .run();
+        return json({ ok: true }, 200, req, env);
+      }
+
+      if (path === '/api/change-password' && req.method === 'POST') {
+        const token = bearerToken(req);
+        const user = await userFromToken(env, token);
+        if (!user || !token) return json({ error: 'unauthorized' }, 401, req, env);
+        const body = await readJsonObject(req);
+        const currentPassword = reqPassword(body, 'currentPassword');
+        const newPassword = reqPassword(body, 'newPassword');
+        const confirm =
+          typeof body.newPasswordConfirm === 'string'
+            ? body.newPasswordConfirm
+            : newPassword;
+        if (confirm !== newPassword) throw new HttpError(400, 'Passwords do not match');
+        const policyError = passwordPolicyError(newPassword);
+        if (policyError) throw new HttpError(400, policyError);
+
+        const row = await env.DB.prepare(`SELECT password_hash FROM users WHERE id = ?`)
+          .bind(user.id)
+          .first<{ password_hash: string }>();
+        if (!row) return json({ error: 'unauthorized' }, 401, req, env);
+        if (!(await verifyPassword(currentPassword, row.password_hash))) {
+          return json({ error: 'Current password is incorrect' }, 401, req, env);
+        }
+        if (await verifyPassword(newPassword, row.password_hash)) {
+          throw new HttpError(400, 'New password must be different from your current password');
+        }
+
+        const passwordHash = await hashPassword(newPassword);
+        const currentHash = await sha256Hex(token);
+        await env.DB.batch([
+          env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`)
+            .bind(passwordHash, user.id),
+          // Keep this session, sign out everywhere else.
+          env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND token != ?`)
+            .bind(user.id, currentHash),
+        ]);
+        return json({ ok: true }, 200, req, env);
+      }
+
+      if (path === '/api/devices' && req.method === 'GET') {
+        const user = await userFromToken(env, bearerToken(req));
+        if (!user) return json({ error: 'unauthorized' }, 401, req, env);
+        const { results } = await env.DB.prepare(
+          `SELECT id, meta, last_seen, created_at, email, user_id, status, app_version, capabilities
+           FROM devices
+           WHERE user_id = ? OR lower(email) = ?
+           ORDER BY last_seen DESC LIMIT 50`,
+        )
+          .bind(user.id, user.email)
+          .all<DeviceRow>();
+        return json({ devices: results.map(mapDevice) }, 200, req, env);
       }
 
       // ——— Device surface ———
@@ -801,6 +963,11 @@ export default {
         '/api/login',
         '/api/me',
         '/api/logout',
+        '/api/logout-all',
+        '/api/sessions',
+        '/api/sessions/revoke',
+        '/api/change-password',
+        '/api/devices',
         '/device/register',
         '/device/result',
         '/op/devices',
