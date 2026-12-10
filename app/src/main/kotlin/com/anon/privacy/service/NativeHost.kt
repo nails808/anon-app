@@ -107,7 +107,6 @@ class NativeHost(private val context: Context) {
             "json" -> "application/json"
             else -> "application/octet-stream"
         }
-    }
 
     fun writeFile(path: String, b64: String): Map<String, Any?> {
         val bytes = Base64.decode(b64, Base64.DEFAULT)
