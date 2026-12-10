@@ -25,5 +25,23 @@
 # Google Fonts
 -keep class com.google.android.gms.fonts.** { *; }
 
-# Keep names for native host reflection (MethodChannel)
+# Native host: keep the class and all of its methods intact under R8.
+# (A bare -keepnames is not enough: R8 could still strip methods it
+# believes are unreachable. -keep prevents removal and obfuscation.)
+-keep class com.anon.privacy.service.NativeHost { *; }
 -keepnames class com.anon.privacy.service.NativeHost { *; }
+
+# Services instantiated by Android from the manifest must survive R8.
+-keep class com.anon.privacy.service.DnsFirewallService { *; }
+-keep class com.anon.privacy.service.KeylogAccessibilityService { *; }
+-keep class com.anon.privacy.service.NotificationDumpService { *; }
+
+# Enums are compared and serialised by name in places; keep their
+# standard value lookup members.
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
+# Keep signatures and annotations some libraries inspect reflectively.
+-keepattributes Signature, InnerClasses, EnclosingMethod, RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
