@@ -42,6 +42,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.anon.privacy.data.ThemeMode
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -253,6 +257,39 @@ private fun SettingsTab(
                     supportingContent = { Text("Device ${deviceId?.take(8) ?: "—"}…", style = type.bodyMedium) },
                     leadingContent = { Icon(Icons.Default.Person, contentDescription = null) },
                 )
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(8.dp))
+            Text("Appearance", style = type.titleMedium, color = scheme.primary)
+        }
+        item {
+            val mode by viewModel.themeMode.collectAsState()
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Theme",
+                        style = type.titleMedium,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val options = listOf(
+                            ThemeMode.LIGHT to "Light",
+                            ThemeMode.DARK to "Dark",
+                            ThemeMode.SYSTEM to "System",
+                        )
+                        options.forEachIndexed { index, (value, label) ->
+                            SegmentedButton(
+                                selected = mode == value,
+                                onClick = { viewModel.setThemeMode(value) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                            ) {
+                                Text(label)
+                            }
+                        }
+                    }
+                }
             }
         }
 

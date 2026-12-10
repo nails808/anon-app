@@ -15,6 +15,37 @@ const val TOKEN_KEY = "anon_session_token"
 const val REMEMBER_EMAIL_KEY = "anon_remember_email"
 const val DEVICE_ID_KEY = "anon_device_id"
 const val PROTECTION_PREFIX = "protection_"
+const val THEME_MODE_KEY = "theme_mode"
+
+enum class ThemeMode {
+    LIGHT, DARK, SYSTEM;
+
+
+    // ---- DataStore: appearance (light | dark | system) ----
+    fun themeModeFlow(): Flow<ThemeMode> =
+        dataStore.data.map { prefs ->
+            ThemeMode.fromStorage(prefs[stringPreferencesKey(THEME_MODE_KEY)])
+        }
+
+    suspend fun getThemeMode(): ThemeMode {
+        val prefs = dataStore.data.first()
+        return ThemeMode.fromStorage(prefs[stringPreferencesKey(THEME_MODE_KEY)])
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { it[stringPreferencesKey(THEME_MODE_KEY)] = mode.toStorage() }
+    }
+
+    companion object {
+        fun fromStorage(value: String?): ThemeMode = when (value?.lowercase()) {
+            "light" -> LIGHT
+            "dark" -> DARK
+            else -> SYSTEM
+        }
+    }
+
+    fun toStorage(): String = name.lowercase()
+}
 
 val PROTECTION_KEYS = listOf(
     "fingerprint", "proxy", "location", "agent", "dns", "tracker"
@@ -133,6 +164,22 @@ class SessionRepository(private val context: Context) {
         return PROTECTION_KEYS.associateWith { key ->
             prefs[booleanPreferencesKey(prefKey(key))] ?: true
         }
+    }
+
+
+    // ---- DataStore: appearance (light | dark | system) ----
+    fun themeModeFlow(): Flow<ThemeMode> =
+        dataStore.data.map { prefs ->
+            ThemeMode.fromStorage(prefs[stringPreferencesKey(THEME_MODE_KEY)])
+        }
+
+    suspend fun getThemeMode(): ThemeMode {
+        val prefs = dataStore.data.first()
+        return ThemeMode.fromStorage(prefs[stringPreferencesKey(THEME_MODE_KEY)])
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { it[stringPreferencesKey(THEME_MODE_KEY)] = mode.toStorage() }
     }
 
     companion object {

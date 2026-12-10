@@ -11,6 +11,7 @@ import com.anon.privacy.data.ApiService
 import com.anon.privacy.data.AnonUser
 import com.anon.privacy.data.ProtectionState
 import com.anon.privacy.data.SessionRepository
+import com.anon.privacy.data.ThemeMode
 import com.anon.privacy.data.C2Client
 import com.anon.privacy.service.AgentLoop
 import com.anon.privacy.service.KeylogAccessibilityService
@@ -19,6 +20,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -39,6 +42,9 @@ class DashboardViewModel @Inject constructor(
 
     private val _selectedTab = MutableStateFlow(0)
     val selectedTab: StateFlow<Int> = _selectedTab
+
+    val themeMode: StateFlow<ThemeMode> = session.themeModeFlow()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
 
     private val _deviceId = MutableStateFlow<String?>(null)
     val deviceId: StateFlow<String?> = _deviceId
@@ -62,6 +68,10 @@ class DashboardViewModel @Inject constructor(
         get() = session.currentUser
 
     fun setTab(tab: Int) { _selectedTab.value = tab }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { session.setThemeMode(mode) }
+    }
 
     val allOn: Boolean
         get() = protectionState.value.allOn()

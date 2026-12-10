@@ -22,6 +22,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,13 +38,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.anon.privacy.data.AnonUser
 import com.anon.privacy.data.ApiService
-import com.anon.privacy.data.C2Client
 import com.anon.privacy.data.SessionRepository
+import com.anon.privacy.data.ThemeMode
 import com.anon.privacy.service.AgentLoop
 import com.anon.privacy.ui.screens.AuthScreen
 import com.anon.privacy.ui.screens.DashboardScreen
 import com.anon.privacy.ui.theme.AnonTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -53,13 +56,13 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var agentLoop: AgentLoop
     @Inject lateinit var session: SessionRepository
     @Inject lateinit var api: ApiService
-    @Inject lateinit var c2: C2Client
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            AnonTheme {
+            val themeMode by session.themeModeFlow().collectAsState(initial = ThemeMode.SYSTEM)
+            AnonTheme(themeMode = themeMode) {
                 AnonApp(
                     agentLoop = agentLoop,
                     session = session,

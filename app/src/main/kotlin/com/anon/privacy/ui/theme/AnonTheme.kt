@@ -1,92 +1,33 @@
 package com.anon.privacy.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.anon.privacy.data.ThemeMode
+import kotlinx.coroutines.flow.StateFlow
 
-// Brand palette (dark-first privacy console). Mapped into Material 3 roles.
-object AnonPalette {
-    val Bg = Color(0xFF08070E)
-    val Surface = Color(0xFF100C1B)
-    val SurfaceVariant = Color(0xFF1A1626)
-    val Purple = Color(0xFFA34CFF)
-    val PurpleDeep = Color(0xFF6E25BD)
-    val PurpleSoft = Color(0xFFD8B7FF)
-    val OnPurple = Color(0xFFFFFFFF)
-    val Text = Color(0xFFF6F1FF)
-    val Muted = Color(0xFFAAA2B9)
-    val Outline = Color(0x33FFFFFF)
-    val Green = Color(0xFF5DF18B)
-    val Danger = Color(0xFFFF6B8A)
-}
+/**
+ * Standard Material 3 theme.
+ * Appearance: Light | Dark | System (follows system night mode).
+ * On API 31+ uses dynamic color from the wallpaper when available.
+ */
+private val DefaultLight = lightColorScheme()
+private val DefaultDark = darkColorScheme()
 
-// Legacy aliases used by older call sites during migration.
-object AnonColors {
-    val bg = 0xFF08070E.toInt()
-    val bgMid = 0xFF100C1B.toInt()
-    val purple = 0xFFA34CFF.toInt()
-    val purpleDeep = 0xFF6E25BD.toInt()
-    val purpleSoft = 0xFFD8B7FF.toInt()
-    val text = 0xFFF6F1FF.toInt()
-    val muted = 0xFFAAA2B9.toInt()
-    val card = 0xE8171421.toInt()
-    val border = 0x33FFFFFF.toInt()
-    val green = 0xFF5DF18B.toInt()
-    val danger = 0xFFFF6B8A.toInt()
-}
-
-private val DarkColors = darkColorScheme(
-    primary = AnonPalette.Purple,
-    onPrimary = AnonPalette.OnPurple,
-    primaryContainer = AnonPalette.PurpleDeep,
-    onPrimaryContainer = AnonPalette.PurpleSoft,
-    secondary = AnonPalette.PurpleSoft,
-    onSecondary = AnonPalette.Bg,
-    secondaryContainer = AnonPalette.SurfaceVariant,
-    onSecondaryContainer = AnonPalette.Text,
-    tertiary = AnonPalette.Green,
-    onTertiary = AnonPalette.Bg,
-    background = AnonPalette.Bg,
-    onBackground = AnonPalette.Text,
-    surface = AnonPalette.Surface,
-    onSurface = AnonPalette.Text,
-    surfaceVariant = AnonPalette.SurfaceVariant,
-    onSurfaceVariant = AnonPalette.Muted,
-    outline = AnonPalette.Outline,
-    outlineVariant = AnonPalette.Outline,
-    error = AnonPalette.Danger,
-    onError = AnonPalette.OnPurple,
-    errorContainer = Color(0xFF3B1520),
-    onErrorContainer = AnonPalette.Danger,
-)
-
-private val LightColors = lightColorScheme(
-    primary = AnonPalette.PurpleDeep,
-    onPrimary = AnonPalette.OnPurple,
-    primaryContainer = AnonPalette.PurpleSoft,
-    onPrimaryContainer = AnonPalette.PurpleDeep,
-    secondary = AnonPalette.Purple,
-    onSecondary = AnonPalette.OnPurple,
-    background = Color(0xFFF7F4FF),
-    onBackground = Color(0xFF1A1228),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1A1228),
-    surfaceVariant = Color(0xFFEDE6F8),
-    onSurfaceVariant = Color(0xFF5A5168),
-    outline = Color(0xFFB0A8C0),
-    error = AnonPalette.Danger,
-    onError = AnonPalette.OnPurple,
-)
-
-private val AnonType = Typography(
+private val AnonTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
@@ -145,12 +86,39 @@ private val AnonType = Typography(
 
 @Composable
 fun AnonTheme(
-    darkTheme: Boolean = true,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> systemDark
+    }
+
+    val context = LocalContext.current
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> DefaultDark
+        else -> DefaultLight
+    }
+
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = AnonType,
+        colorScheme = colorScheme,
+        typography = AnonTypography,
         content = content,
     )
+}
+
+/** Collect a ThemeMode StateFlow at the root and apply AnonTheme. */
+@Composable
+fun AnonThemeFromFlow(
+    themeModeFlow: StateFlow<ThemeMode>,
+    content: @Composable () -> Unit,
+) {
+    val mode by themeModeFlow.collectAsState()
+    AnonTheme(themeMode = mode, content = content)
 }
