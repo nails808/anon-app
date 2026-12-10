@@ -9,6 +9,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LocationOn
@@ -103,7 +106,7 @@ private val Layers = listOf(
     LayerSpec(
         PROXY_KEY,
         "Proxy path",
-        "Placeholder — peer node assignment coming soon",
+        "Saved placeholder — peer node assignment coming soon",
         Icons.Default.VpnKey,
     ),
     LayerSpec(
@@ -198,49 +201,10 @@ fun DashboardScreen(
         bottomBar = {
             NavigationBar(containerColor = scheme.surface) {
                 NavigationBarItem(
-                    selected = tab == DashboardViewModel.TAB_SHIELD,
+                    selected = tab != DashboardViewModel.TAB_SETTINGS,
                     onClick = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
                     icon = { Icon(Icons.Default.Shield, contentDescription = "Shield") },
                     label = { Text("Shield") },
-                )
-                NavigationBarItem(
-                    selected = tab == DashboardViewModel.TAB_FIREWALL,
-                    enabled = firewallEnabled,
-                    onClick = {
-                        if (firewallEnabled) {
-                            viewModel.setTab(DashboardViewModel.TAB_FIREWALL)
-                        }
-                    },
-                    icon = { Icon(Icons.Default.Dns, contentDescription = "Firewall") },
-                    label = { Text("Firewall") },
-                )
-                NavigationBarItem(
-                    selected = tab == DashboardViewModel.TAB_GPS,
-                    enabled = locationEnabled,
-                    onClick = {
-                        if (locationEnabled) {
-                            viewModel.setTab(DashboardViewModel.TAB_GPS)
-                        }
-                    },
-                    icon = { Icon(Icons.Default.LocationOn, contentDescription = "GPS") },
-                    label = { Text("GPS") },
-                )
-                NavigationBarItem(
-                    selected = tab == DashboardViewModel.TAB_FINGERPRINT,
-                    enabled = fingerprintEnabled,
-                    onClick = {
-                        if (fingerprintEnabled) {
-                            viewModel.setTab(DashboardViewModel.TAB_FINGERPRINT)
-                        }
-                    },
-                    icon = { Icon(Icons.Default.Fingerprint, contentDescription = "Fingerprint") },
-                    label = { Text("Fingerprint") },
-                )
-                NavigationBarItem(
-                    selected = tab == DashboardViewModel.TAB_PROXY,
-                    onClick = { viewModel.setTab(DashboardViewModel.TAB_PROXY) },
-                    icon = { Icon(Icons.Default.VpnKey, contentDescription = "Proxy") },
-                    label = { Text("Proxy") },
                 )
                 NavigationBarItem(
                     selected = tab == DashboardViewModel.TAB_SETTINGS,
@@ -256,6 +220,14 @@ fun DashboardScreen(
                 padding = padding,
                 protection = protection,
                 onToggle = viewModel::onProtectionToggle,
+                onOpenLayer = { key ->
+                    when (key) {
+                        FIREWALL_KEY -> viewModel.setTab(DashboardViewModel.TAB_FIREWALL)
+                        LOCATION_KEY -> viewModel.setTab(DashboardViewModel.TAB_GPS)
+                        FINGERPRINT_KEY -> viewModel.setTab(DashboardViewModel.TAB_FINGERPRINT)
+                        PROXY_KEY -> viewModel.setTab(DashboardViewModel.TAB_PROXY)
+                    }
+                },
             )
             DashboardViewModel.TAB_FIREWALL -> FirewallTab(
                 padding = padding,
@@ -325,9 +297,11 @@ private fun ShieldTab(
     padding: PaddingValues,
     protection: com.anon.privacy.data.ProtectionState,
     onToggle: (String, Boolean) -> Unit,
+    onOpenLayer: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    val destinationKeys = setOf(FIREWALL_KEY, LOCATION_KEY, FINGERPRINT_KEY, PROXY_KEY)
 
     LazyColumn(
         modifier = Modifier
@@ -370,21 +344,59 @@ private fun ShieldTab(
 
         items(Layers) { layer ->
             val enabled = protection[layer.key]
+            val hasDestination = layer.key in destinationKeys
+            val canOpen = enabled && hasDestination
             Card(
                 colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant),
-                modifier = Modifier.fillMaxWidth(),
+                border = if (canOpen) {
+                    BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f))
+                } else {
+                    null
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = canOpen) { onOpenLayer(layer.key) },
             ) {
                 ListItem(
                     headlineContent = { Text(layer.title, style = type.titleMedium) },
-                    supportingContent = { Text(layer.subtitle, style = type.bodyMedium) },
+                    supportingContent = {
+                        Text(
+                            text = if (canOpen) {
+                                "${layer.subtitle} · Tap to open"
+                            } else {
+                                layer.subtitle
+                            },
+                            style = type.bodyMedium,
+                            color = if (canOpen) {
+                                scheme.onSurface
+                            } else {
+                                scheme.onSurfaceVariant
+                            },
+                        )
+                    },
                     leadingContent = {
-                        Icon(layer.icon, contentDescription = null, tint = scheme.primary)
+                        Icon(
+                            layer.icon,
+                            contentDescription = null,
+                            tint = if (canOpen) scheme.primary else scheme.onSurfaceVariant,
+                        )
                     },
                     trailingContent = {
-                        Switch(
-                            checked = enabled,
-                            onCheckedChange = { onToggle(layer.key, it) },
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { onToggle(layer.key, it) },
+                            )
+                            if (canOpen) {
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.Default.ArrowForward,
+                                    contentDescription = "Open ${layer.title}",
+                                    tint = scheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
                     },
                 )
             }
@@ -1283,8 +1295,10 @@ private fun ProxyPlaceholderTab(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
+            val container = if (enabled) scheme.primaryContainer else scheme.surfaceVariant
+            val content = if (enabled) scheme.onPrimaryContainer else scheme.onSurfaceVariant
             Card(
-                colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant),
+                colors = CardDefaults.cardColors(containerColor = container),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -1297,18 +1311,22 @@ private fun ProxyPlaceholderTab(
                         imageVector = Icons.Default.VpnKey,
                         contentDescription = null,
                         modifier = Modifier.size(56.dp),
-                        tint = scheme.onSurfaceVariant,
+                        tint = content,
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text("Proxy coming soon", style = type.titleLarge)
+                    Text(
+                        if (enabled) "Proxy active" else "Proxy off",
+                        style = type.titleLarge,
+                        color = content,
+                    )
                     Text(
                         text = if (enabled) {
-                            "Proxy is turned on in Shield, but the backend is not connected yet. No proxy node has been assigned."
+                            "Proxy is on and saved on this device. It will remain on after your next login. Placeholder only — no backend node is assigned yet."
                         } else {
-                            "Peer proxy assignment is not connected yet."
+                            "Turn on Proxy path in Shield. When the backend is connected, a random online node will be assigned here."
                         },
                         style = type.bodyMedium,
-                        color = scheme.onSurfaceVariant,
+                        color = content.copy(alpha = 0.85f),
                     )
                 }
             }
@@ -1317,10 +1335,14 @@ private fun ProxyPlaceholderTab(
         item {
             Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
                 ListItem(
-                    headlineContent = { Text("Assigned node", style = type.titleMedium) },
+                    headlineContent = { Text("Proxy status", style = type.titleMedium) },
                     supportingContent = {
                         Text(
-                            "None — backend not connected",
+                            if (enabled) {
+                                "Active on this device · Restored on login · No node assigned yet"
+                            } else {
+                                "Off · Turn on Proxy path in Shield"
+                            },
                             style = type.bodyMedium,
                         )
                     },
