@@ -7,3 +7,11 @@ binding = "DB"
 database_name = "anon-c2"
 database_id = "REPLACE_AFTER_D1_CREATE"
 migrations_dir = "migrations"
+
+[triggers]
+crons = ["0 3 * * *"]
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
