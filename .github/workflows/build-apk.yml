@@ -67,6 +67,10 @@ jobs:
           } > key.properties
 
       - name: Build release APK
+        env:
+          C2_URL: ${{ secrets.C2_URL }}
+          API_BASE: ${{ secrets.API_BASE }}
+          DEVICE_SECRET: ${{ secrets.DEVICE_SECRET }}
         run: gradle :app:assembleRelease -PVERSION_CODE=${{ github.run_number }}
 
       - name: Verify APK signature

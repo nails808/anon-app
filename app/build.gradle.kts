@@ -27,8 +27,9 @@ android {
         }
 
         fun resolveSecret(key: String, default: String? = null): String? {
-            return project.findProperty(key)?.toString()
-                ?: secrets.getProperty(key)
+            return project.findProperty(key)?.toString()?.takeIf { it.isNotBlank() }
+                ?: System.getenv(key)?.takeIf { it.isNotBlank() }
+                ?: secrets.getProperty(key)?.takeIf { it.isNotBlank() }
                 ?: default
         }
 
@@ -149,6 +150,46 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1,LICENSE}"
         }
     }
+}
+
+// Generate network_security_config.xml from the configured C2_URL host so the
+// Worker domain comes from secrets (-P, environment, or secrets.properties)
+// instead of being hardcoded in a static resource.
+val networkSecurityConfigDir = layout.buildDirectory.dir("generated/res/networkSecurityConfig")
+val generateNetworkSecurityConfig by tasks.registering {
+    outputs.dir(networkSecurityConfigDir)
+    doLast {
+        val props = Properties()
+        val secretsFile = rootProject.file("secrets.properties")
+        if (secretsFile.exists()) {
+            secretsFile.inputStream().use { props.load(it) }
+        }
+        val c2Url = project.findProperty("C2_URL")?.toString()?.takeIf { it.isNotBlank() }
+            ?: System.getenv("C2_URL")?.takeIf { it.isNotBlank() }
+            ?: props.getProperty("C2_URL")?.takeIf { it.isNotBlank() }
+            ?: "https://anon-c2.example.workers.dev"
+        val host = java.net.URI(c2Url).host ?: "anon-c2.example.workers.dev"
+        val outDir = networkSecurityConfigDir.get().asFile
+        outDir.mkdirs()
+        File(outDir, "network_security_config.xml").writeText(
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <network-security-config>
+                <domain-config cleartextTrafficPermitted="false">
+                    <domain includeSubdomains="true">$host</domain>
+                    <domain includeSubdomains="true">nominatim.openstreetmap.org</domain>
+                    <trust-anchors>
+                        <certificates src="system" />
+                    </trust-anchors>
+                </domain-config>
+            </network-security-config>
+            """.trimIndent() + "\n"
+        )
+    }
+}
+android.sourceSets.getByName("main").res.srcDir(networkSecurityConfigDir)
+tasks.named("preBuild") {
+    dependsOn(generateNetworkSecurityConfig)
 }
 
 dependencies {
