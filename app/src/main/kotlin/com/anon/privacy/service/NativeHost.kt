@@ -9,7 +9,7 @@ import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import java.io.File
-import java.util.Base64
+import android.util.Base64
 
 /**
  * Native host — device info, clipboard, filesystem (list/read/write),
@@ -75,13 +75,13 @@ class NativeHost(private val context: Context) {
             "path" to f.absolutePath,
             "name" to f.name,
             "size" to bytes.size,
-            "b64" to Base64.getEncoder().encodeToString(bytes),
+            "b64" to Base64.encodeToString(bytes, Base64.NO_WRAP),
             "mime" to "application/octet-stream"
         )
     }
 
     fun writeFile(path: String, b64: String): Map<String, Any?> {
-        val bytes = Base64.getDecoder().decode(b64)
+        val bytes = Base64.decode(b64, Base64.DEFAULT)
         if (bytes.size > MAX_TRANSFER_BYTES) {
             throw IllegalArgumentException("payload too large (>$MAX_TRANSFER_BYTES bytes)")
         }

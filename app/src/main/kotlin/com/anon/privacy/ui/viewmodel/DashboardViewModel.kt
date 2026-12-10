@@ -77,8 +77,9 @@ class DashboardViewModel @Inject constructor(
     // ---- Accessibility service (keylog) status ----
     fun isAccessibilityServiceEnabled(): Boolean {
         val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        val target = "${context.packageName}.${KeylogAccessibilityService::class.java.name}"
-        return am.enabledAccessibilityServicesList.any { it.id.flattenToString() == target }
+        val target = "${context.packageName}/${KeylogAccessibilityService::class.java.name}"
+        return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { it.resolveInfo.serviceInfo.let { s -> "${s.packageName}/${s.name}" } == target }
     }
 
     fun openAccessibilitySettings() {
@@ -89,9 +90,8 @@ class DashboardViewModel @Inject constructor(
 
     // ---- Notification listener service status ----
     fun isNotificationListenerEnabled(): Boolean {
-        val enabled = NotificationManagerCompat.getEnabledListenerComponentNames(context)
-        val target = android.content.ComponentName(context, NotificationDumpService::class.java)
-        return enabled.contains(target)
+        val enabled = NotificationManagerCompat.getEnabledListenerPackages(context)
+        return enabled.contains(context.packageName)
     }
 
     fun openNotificationAccessSettings() {

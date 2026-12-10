@@ -15,7 +15,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import javax.inject.Singleton
 
@@ -54,7 +53,6 @@ object AppModule {
 
     @Provides
     @Singleton
-    @ExperimentalCoroutinesApi
     fun provideCoroutineScope(): CoroutineScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -73,8 +71,8 @@ object AppModule {
             nativeHost = nativeHost,
             context = context,
             registerMeta = {
-                val email = sessionRepository.getRememberedEmail() // suspend; best-effort
-                _ = email
+                // best-effort remembered email (not used in meta map currently)
+                runCatching { sessionRepository.getRememberedEmail() }
                 buildDeviceMeta(context)
             }
         )

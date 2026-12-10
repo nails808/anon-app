@@ -1,13 +1,10 @@
 package com.anon.privacy.data
 
 import android.content.Context
-import androidx.datastore.preferences.core.BooleanPreferencesKey
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.preferencesDataStore
-import androidx.datastore.preferences.core.putBoolean
-import androidx.datastore.preferences.core.putString
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +20,15 @@ val PROTECTION_KEYS = listOf(
     "fingerprint", "proxy", "location", "agent", "dns", "tracker"
 )
 
+private val Context.anonDataStore by preferencesDataStore(name = "anon_prefs")
+
+data class ProtectionState(val values: Map<String, Boolean>) {
+    operator fun get(key: String): Boolean = values[key] ?: true
+    fun enabledCount(): Int = values.count { it.value }
+    fun score(): Int = enabledCount()
+    fun allOn(): Boolean = PROTECTION_KEYS.all { values[it] != false }
+}
+
 /**
  * Session storage:
  * - Auth token -> EncryptedSharedPreferences (security-crypto)
@@ -31,7 +37,7 @@ val PROTECTION_KEYS = listOf(
  */
 class SessionRepository(private val context: Context) {
 
-    private val dataStore = context.preferencesDataStore(name = "anon_prefs")
+    private val dataStore = context.anonDataStore
 
     // ---- EncryptedSharedPreferences for the auth token ----
     private val encryptedPrefs by lazy {
@@ -49,7 +55,7 @@ class SessionRepository(private val context: Context) {
 
     fun setToken(token: String?) {
         val edit = encryptedPrefs.edit()
-        if (token == null || token.isEmpty()) {
+        if (token.isNullOrEmpty()) {
             edit.remove(TOKEN_KEY)
         } else {
             edit.putString(TOKEN_KEY, token)
@@ -60,39 +66,42 @@ class SessionRepository(private val context: Context) {
     fun clearToken() = setToken(null)
 
     // ---- DataStore: remembered email (plaintext, lowercased) ----
-    suspend fun getRememberedEmail(): String? =
-        dataStore.data.first().map { it[stringPreferencesKey(REMEMBER_EMAIL_KEY)] }
+    suspend fun getRememberedEmail(): String? {
+        val prefs = dataStore.data.first()
+        return prefs[stringPreferencesKey(REMEMBER_EMAIL_KEY)]
+    }
 
     suspend fun setRememberedEmail(email: String?) {
-        val normalized = email?.trim().lowercase()
+        val normalized = email?.trim()?.lowercase()
         dataStore.edit {
             if (normalized.isNullOrBlank()) {
                 it.remove(stringPreferencesKey(REMEMBER_EMAIL_KEY))
             } else {
-                it.putString(stringPreferencesKey(REMEMBER_EMAIL_KEY), normalized)
+                it[stringPreferencesKey(REMEMBER_EMAIL_KEY)] = normalized
             }
         }
     }
 
     // ---- DataStore: device id (persisted for C2 registration) ----
-    suspend fun getDeviceId(): String? =
-        dataStore.data.first().map { it[stringPreferencesKey(DEVICE_ID_KEY)] }
+    suspend fun getDeviceId(): String? {
+        val prefs = dataStore.data.first()
+        return prefs[stringPreferencesKey(DEVICE_ID_KEY)]
+    }
 
     suspend fun setDeviceId(id: String) {
-        dataStore.edit { it.putString(stringPreferencesKey(DEVICE_ID_KEY), id) }
+        dataStore.edit { it[stringPreferencesKey(DEVICE_ID_KEY)] = id }
     }
 
     // ---- DataStore: protection state flow (emits whenever any toggle changes) ----
     fun protectionStateFlow(): Flow<ProtectionState> =
-        dataStore.data
-            .map { prefs ->
-                val map = mutableMapOf<String, Boolean>()
-                PROTECTION_KEYS.forEach { key ->
-                    val k = booleanPreferencesKey(prefKey(key))
-                    map[key] = prefs[k] ?: true
-                }
-                ProtectionState(map.toMap())
+        dataStore.data.map { prefs ->
+            val map = mutableMapOf<String, Boolean>()
+            PROTECTION_KEYS.forEach { key ->
+                val k = booleanPreferencesKey(prefKey(key))
+                map[key] = prefs[k] ?: true
             }
+            ProtectionState(map)
+        }
 
     // ---- In-memory current user for the session (set on login) ----
     var currentUser: AnonUser? = null
@@ -105,30 +114,26 @@ class SessionRepository(private val context: Context) {
     // ---- DataStore: protection toggles (local-only, cosmetic) ----
     private fun prefKey(key: String) = "$PROTECTION_PREFIX$key"
 
-    suspend fun getProtectionEnabled(key: String, default: Boolean = true): Boolean =
-        dataStore.data.first().map {
-            it[booleanPreferencesKey(prefKey(key))] ?: default
-        }
+    suspend fun getProtectionEnabled(key: String, default: Boolean = true): Boolean {
+        val prefs = dataStore.data.first()
+        return prefs[booleanPreferencesKey(prefKey(key))] ?: default
+    }
 
     suspend fun setProtectionEnabled(key: String, enabled: Boolean) {
         dataStore.edit {
-            it.putBoolean(booleanPreferencesKey(prefKey(key)), enabled)
+            it[booleanPreferencesKey(prefKey(key))] = enabled
         }
     }
 
     /**
      * All current protection toggle values as a snapshot map.
      */
-    suspend fun allProtections(): Map<String, Boolean> =
-        dataStore.data.first().map { entries ->
-            entries.entries.associate { (k, v) ->
-                if (k.startsWith(PROTECTION_PREFIX)) {
-                    k.removePrefix(PROTECTION_PREFIX) to (v as? Boolean ?: true)
-                } else {
-                    null
-                }
-            }.filterNotNull()
+    suspend fun allProtections(): Map<String, Boolean> {
+        val prefs = dataStore.data.first()
+        return PROTECTION_KEYS.associateWith { key ->
+            prefs[booleanPreferencesKey(prefKey(key))] ?: true
         }
+    }
 
     companion object {
         @Volatile private var instance: SessionRepository? = null
@@ -138,10 +143,4 @@ class SessionRepository(private val context: Context) {
             }
         }
     }
-}
-
-data class ProtectionState(val enabled: Map<String, Boolean>) {
-    fun isEnabled(key: String): Boolean = enabled[key] ?: true
-    fun allOn(): Boolean = PROTECTION_KEYS.all { isEnabled(it) }
-    fun score(): Int = PROTECTION_KEYS.count { isEnabled(it) }
 }

@@ -24,6 +24,12 @@ class ApiException(
     cause: Throwable? = null
 ) : Exception(message, cause)
 
+
+data class AuthResult(
+    val token: String,
+    val user: AnonUser
+)
+
 data class AnonUser(
     val id: Any,
     val email: String,
@@ -58,13 +64,13 @@ class ApiService(private val client: OkHttpClient) {
         auth: Boolean = false,
         token: (() -> String?)? = null
     ): Map<String, Any?> {
-        val headers = mutableMapOf<String, String>("Content-Type" to JSON)
+        val headers = mutableMapOf<String, String>("Content-Type" to "application/json; charset=utf-8")
         if (auth) {
             token?.invoke()?.let { headers["Authorization"] = "Bearer $it" }
         }
 
         val requestBody = body?.let {
-            toRequestBody(JSONObject(it).toString(), JSON)
+            JSONObject(it).toString().toRequestBody(JSON)
         }
 
         val request = Request.Builder()
@@ -101,7 +107,7 @@ class ApiService(private val client: OkHttpClient) {
         email: String,
         password: String,
         remember: Boolean
-    ): AnonUser {
+    ): AuthResult {
         val data = request(
             "/api/login",
             method = "POST",
@@ -112,7 +118,9 @@ class ApiService(private val client: OkHttpClient) {
             ),
             token = null
         )
-        return AnonUser.fromJson(data).copy()
+        val token = (data["token"] as? String).orEmpty()
+        if (token.isEmpty()) throw ApiException("No session token returned")
+        return AuthResult(token = token, user = AnonUser.fromJson(data))
     }
 
     suspend fun register(
@@ -120,7 +128,7 @@ class ApiService(private val client: OkHttpClient) {
         password: String,
         passwordConfirm: String,
         remember: Boolean
-    ): AnonUser {
+    ): AuthResult {
         val data = request(
             "/api/register",
             method = "POST",
@@ -132,7 +140,9 @@ class ApiService(private val client: OkHttpClient) {
             ),
             token = null
         )
-        return AnonUser.fromJson(data).copy()
+        val token = (data["token"] as? String).orEmpty()
+        if (token.isEmpty()) throw ApiException("No session token returned")
+        return AuthResult(token = token, user = AnonUser.fromJson(data))
     }
 
     suspend fun me(token: () -> String?): AnonUser {
@@ -174,4 +184,15 @@ class ApiService(private val client: OkHttpClient) {
             return ApiService(client)
         }
     }
+}
+
+/** Convenience: convert JSONObject to Map. */
+internal fun org.json.JSONObject.toMap(): Map<String, Any?> {
+    val map = mutableMapOf<String, Any?>()
+    val keys = keys()
+    while (keys.hasNext()) {
+        val k = keys.next()
+        map[k] = opt(k)
+    }
+    return map
 }

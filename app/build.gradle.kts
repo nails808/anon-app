@@ -7,16 +7,15 @@ plugins {
 }
 
 import java.util.Properties
-import java.io.File
 
 android {
     namespace = "com.anon.privacy"
-    compileSdk = 36
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.anon.privacy"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 35
         versionCode = 1
         versionName = "3.0.0"
 
@@ -65,9 +64,10 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                file("../../proguard-rules.pro")
+                file("../proguard-rules.pro")
             )
             signingConfig = signingConfigs.getByName("release")
         }
@@ -79,13 +79,16 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     kotlinOptions {
-        jvmTarget = "1.8"
-        freeCompilerArgs = freeCompilerArgs + "-opt-in=androidx.compose.material.ExperimentalMaterialApi"
+        jvmTarget = "17"
+        freeCompilerArgs = freeCompilerArgs + listOf(
+            "-opt-in=androidx.compose.material.ExperimentalMaterialApi",
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api"
+        )
     }
 
     buildFeatures {
@@ -113,7 +116,9 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.material:material-ripple")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")
 
     // Material 3 View library — provides Theme.Material3.Dark.NoActionBar
     // used by the XML splash theme. Compose UI uses AnonTheme.kt directly.
@@ -137,11 +142,6 @@ dependencies {
     // EncryptedSharedPreferences (security-crypto)
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
-    // Google Fonts Compose (Orbitron, DM Sans)
-    // NOTE: Not actually used — AnonTheme.kt uses FontFamily.Default fallback.
-    // Add Orbitron/DM Sans TTF files to app/src/main/res/font/ and wire them into
-    // AnonTypography, then re-add this dependency if needed.
-    // implementation("com.google.android.gms:play-services-fonts:17.0.0")
     implementation("androidx.core:core-ktx:1.13.1")
 
     // Lifecycle / Coroutines
@@ -149,22 +149,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
-    // debugImplementation("androidx.compose.material:material-window-size-class")
-    // NOTE: Not used in UI code. Re-add with version if windowSizeClass is needed.
 }
 
-android {
-    sourceSets {
-        getByName("debug") {
-            res {
-                srcDirs("src/main/res")
-            }
-        }
-    }
-}
-
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     kotlinOptions {
-        freeCompilerArgs = freeCompilerArgs + "-opt-in=androidx.compose.material.ExperimentalMaterialApi"
+        freeCompilerArgs = freeCompilerArgs + listOf(
+            "-opt-in=androidx.compose.material.ExperimentalMaterialApi",
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api"
+        )
     }
 }

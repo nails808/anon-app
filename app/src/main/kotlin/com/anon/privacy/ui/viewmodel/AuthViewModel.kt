@@ -1,9 +1,10 @@
 package com.anon.privacy.ui.viewmodel
 
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.anon.privacy.data.ApiException
 import com.anon.privacy.data.ApiService
 import com.anon.privacy.data.AnonUser
 import com.anon.privacy.data.SessionRepository
@@ -11,6 +12,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@HiltViewModel
 class AuthViewModel @Inject constructor(
     private val api: ApiService,
     private val session: SessionRepository
@@ -36,7 +38,8 @@ class AuthViewModel @Inject constructor(
     var error by mutableStateOf<String?>(null)
         private set
 
-    val fieldErrors by mutableStateOf(emptyMap<String, String?>())
+    var fieldErrors by mutableStateOf(emptyMap<String, String?>())
+        private set
 
     private val _navigateToDashboard = androidx.lifecycle.MutableLiveData<AnonUser>()
     val navigateToDashboard = _navigateToDashboard as androidx.lifecycle.LiveData<AnonUser>
@@ -85,7 +88,7 @@ class AuthViewModel @Inject constructor(
             else if (confirmPassword != password) errors["confirm"] = "Passwords do not match"
         }
         fieldErrors = errors
-        return errors.isEmpty
+        return errors.isEmpty()
     }
 
     fun submit(onAuthenticated: (AnonUser) -> Unit) {
@@ -94,19 +97,21 @@ class AuthViewModel @Inject constructor(
         busy = true
         viewModelScope.launch {
             try {
-                val user = if (loginMode) {
+                val result = if (loginMode) {
                     api.login(email.trim(), password, remember)
                 } else {
                     api.register(email.trim(), password, confirmPassword, remember)
                 }
+                session.setToken(result.token)
                 if (remember) {
                     session.setRememberedEmail(email.trim())
+                } else {
+                    session.setRememberedEmail(null)
                 }
-                _navigateToDashboard.value = user
-            } catch (e: ApiException) {
-                error = e.message
+                session.setCurrentUser(result.user)
+                onAuthenticated(result.user)
             } catch (e: Exception) {
-                error = e.message
+                error = api.friendlyError(e)
             } finally {
                 busy = false
             }

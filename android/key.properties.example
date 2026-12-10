@@ -1,6 +1,0 @@
-# Copy to android/key.properties for local release builds (never commit).
-# Place anon-release.jks in android/ (parent of app/).
-storePassword=CHANGE_ME
-keyPassword=CHANGE_ME
-keyAlias=anon
-storeFile=../anon-release.jks

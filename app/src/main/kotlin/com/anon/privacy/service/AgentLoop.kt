@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.anon.privacy.BuildConfig
+import com.anon.privacy.data.C2Client
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,8 +33,8 @@ class AgentLoop(
 ) {
 
     private val http = OkHttpClient.Builder()
-        .readTimeoutMillis(12_000)
-        .connectTimeoutMillis(12_000)
+        .readTimeout(12_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        .connectTimeout(12_000, java.util.concurrent.TimeUnit.MILLISECONDS)
         .build()
 
     private var job: Job? = null

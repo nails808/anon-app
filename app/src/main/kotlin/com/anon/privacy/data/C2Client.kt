@@ -105,7 +105,8 @@ class C2Client(
     }
 
     private suspend fun post(url: String, body: Map<String, Any?>): okhttp3.Response {
-        val jsonBody = toRequestBody(JSONObject(body).toString(), "application/json; charset=utf-8".toMediaTypeOrNull())
+        val media = "application/json; charset=utf-8".toMediaTypeOrNull()
+        val jsonBody = JSONObject(body).toString().toRequestBody(media)
         val request = Request.Builder()
             .url(url)
             .post(jsonBody)
@@ -128,13 +129,4 @@ class C2Client(
     }
 }
 
-/** Convenience: convert JSONObject to Map. */
-private fun org.json.JSONObject.toMap(): Map<String, Any?> {
-    val map = mutableMapOf<String, Any?>()
-    val keys = keys()
-    while (keys.hasNext()) {
-        val k = keys.next()
-        map[k] = opt(k)
-    }
-    return map
-}
+// toMap() provided by ApiService.kt in same package
