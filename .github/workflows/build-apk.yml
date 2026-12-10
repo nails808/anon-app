@@ -89,6 +89,8 @@ jobs:
       - name: Create release and upload APK
         uses: softprops/action-gh-release@v2
         with:
+          repository: ${{ secrets.RELEASE_REPO || github.repository }}
+          token: ${{ secrets.RELEASE_REPO && secrets.PAT_TOKEN || github.token }}
           tag_name: build-${{ steps.vars.outputs.sha_short }}
           name: Anon Privacy Build ${{ steps.vars.outputs.sha_short }}
           body: |
@@ -104,14 +106,16 @@ jobs:
 
       - name: Delete older releases
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_REPO && secrets.PAT_TOKEN || github.token }}
+          RELEASE_REPO: ${{ secrets.RELEASE_REPO }}
         run: |
+          REPO="${RELEASE_REPO:-$GITHUB_REPOSITORY}"
           KEEP_TAG="build-${{ steps.vars.outputs.sha_short }}"
-          gh release list --limit 1000 --json tagName -q '.[].tagName' | while read -r TAG; do
+          gh release list --repo "$REPO" --limit 1000 --json tagName -q '.[].tagName' | while read -r TAG; do
             [ -n "$TAG" ] || continue
             if [ "$TAG" != "$KEEP_TAG" ]; then
               echo "Deleting older release $TAG"
-              gh release delete "$TAG" --yes --cleanup-tag
+              gh release delete "$TAG" --repo "$REPO" --yes --cleanup-tag
             fi
           done
 
