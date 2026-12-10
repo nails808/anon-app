@@ -73,3 +73,36 @@ jobs:
           make_latest: true
           fail_on_unmatched_files: false
           generate_release_notes: false
+
+      - name: Set up Node.js for Worker deployment
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Worker dependencies
+        working-directory: worker
+        run: npm install --no-audit --no-fund
+
+      - name: Configure D1 database ID from secret
+        env:
+          DATABASE_ID: ${{ secrets.DATABASE_ID }}
+        run: |
+          if [ -z "$DATABASE_ID" ]; then
+            echo "DATABASE_ID secret is not set"
+            exit 1
+          fi
+          sed -i "s/REPLACE_AFTER_D1_CREATE/${DATABASE_ID}/" worker/wrangler.toml
+          grep -q "database_id = \"${DATABASE_ID}\"" worker/wrangler.toml
+
+      - name: Apply D1 migrations and deploy Worker
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Skipping Worker deployment until CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are configured."
+            exit 0
+          fi
+          npx wrangler d1 migrations apply anon-c2 --remote
+          npx wrangler deploy
