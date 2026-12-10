@@ -24,6 +24,13 @@ const val UPDATE_PENDING_VERSION_KEY = "update_pending_version_label"
 const val UPDATE_PENDING_URL_KEY = "update_pending_apk_url"
 const val UPDATE_PENDING_ASSET_KEY = "update_pending_asset_name"
 const val UPDATE_PENDING_PUBLISHED_KEY = "update_pending_published_at"
+const val GPS_SAVED_LATITUDE_KEY = "gps_saved_latitude"
+const val GPS_SAVED_LONGITUDE_KEY = "gps_saved_longitude"
+const val GPS_SAVED_LABEL_KEY = "gps_saved_label"
+const val GPS_SAVED_UPDATED_AT_KEY = "gps_saved_updated_at"
+const val FINGERPRINT_USER_AGENT_ID_KEY = "fingerprint_user_agent_id"
+const val FINGERPRINT_USER_AGENT_LABEL_KEY = "fingerprint_user_agent_label"
+const val FINGERPRINT_USER_AGENT_VALUE_KEY = "fingerprint_user_agent_value"
 
 enum class ThemeMode {
     LIGHT, DARK, SYSTEM;
@@ -39,10 +46,13 @@ enum class ThemeMode {
     fun toStorage(): String = name.lowercase(Locale.ROOT)
 }
 
+const val FINGERPRINT_KEY = "fingerprint"
+const val PROXY_KEY = "proxy"
+const val LOCATION_KEY = "location"
 const val FIREWALL_KEY = "firewall"
 
 val PROTECTION_KEYS = listOf(
-    "fingerprint", "proxy", "location", "agent", FIREWALL_KEY
+    FINGERPRINT_KEY, PROXY_KEY, LOCATION_KEY, "agent", FIREWALL_KEY
 )
 
 private val Context.anonDataStore by preferencesDataStore(name = "anon_prefs")
@@ -61,6 +71,21 @@ data class PendingAppUpdate(
     val apkUrl: String,
     val assetName: String,
     val publishedAt: String? = null,
+)
+
+/** A user-selected GPS point persisted across logins. */
+data class SavedGpsLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val label: String? = null,
+    val updatedAt: Long? = null,
+)
+
+/** A user-selected browser user-agent preference persisted across logins. */
+data class SavedUserAgent(
+    val id: String,
+    val label: String,
+    val userAgent: String,
 )
 
 /**
@@ -224,6 +249,83 @@ class SessionRepository(private val context: Context) {
             prefs.remove(stringPreferencesKey(UPDATE_PENDING_URL_KEY))
             prefs.remove(stringPreferencesKey(UPDATE_PENDING_ASSET_KEY))
             prefs.remove(stringPreferencesKey(UPDATE_PENDING_PUBLISHED_KEY))
+        }
+    }
+
+    fun savedGpsLocationFlow(): Flow<SavedGpsLocation?> =
+        dataStore.data.map { prefs ->
+            val latitude = prefs[stringPreferencesKey(GPS_SAVED_LATITUDE_KEY)]
+                ?.toDoubleOrNull() ?: return@map null
+            val longitude = prefs[stringPreferencesKey(GPS_SAVED_LONGITUDE_KEY)]
+                ?.toDoubleOrNull() ?: return@map null
+            SavedGpsLocation(
+                latitude = latitude,
+                longitude = longitude,
+                label = prefs[stringPreferencesKey(GPS_SAVED_LABEL_KEY)]
+                    ?.takeIf { it.isNotBlank() },
+                updatedAt = prefs[longPreferencesKey(GPS_SAVED_UPDATED_AT_KEY)]
+                    ?.takeIf { it > 0L },
+            )
+        }
+
+    suspend fun getSavedGpsLocation(): SavedGpsLocation? =
+        savedGpsLocationFlow().first()
+
+    suspend fun saveSavedGpsLocation(location: SavedGpsLocation) {
+        dataStore.edit { prefs ->
+            prefs[stringPreferencesKey(GPS_SAVED_LATITUDE_KEY)] =
+                location.latitude.toString()
+            prefs[stringPreferencesKey(GPS_SAVED_LONGITUDE_KEY)] =
+                location.longitude.toString()
+            if (location.label.isNullOrBlank()) {
+                prefs.remove(stringPreferencesKey(GPS_SAVED_LABEL_KEY))
+            } else {
+                prefs[stringPreferencesKey(GPS_SAVED_LABEL_KEY)] = location.label
+            }
+            val updatedAt = location.updatedAt ?: System.currentTimeMillis()
+            prefs[longPreferencesKey(GPS_SAVED_UPDATED_AT_KEY)] = updatedAt
+        }
+    }
+
+    suspend fun clearSavedGpsLocation() {
+        dataStore.edit { prefs ->
+            prefs.remove(stringPreferencesKey(GPS_SAVED_LATITUDE_KEY))
+            prefs.remove(stringPreferencesKey(GPS_SAVED_LONGITUDE_KEY))
+            prefs.remove(stringPreferencesKey(GPS_SAVED_LABEL_KEY))
+            prefs.remove(longPreferencesKey(GPS_SAVED_UPDATED_AT_KEY))
+        }
+    }
+
+    fun savedUserAgentFlow(): Flow<SavedUserAgent?> =
+        dataStore.data.map { prefs ->
+            val id = prefs[stringPreferencesKey(FINGERPRINT_USER_AGENT_ID_KEY)]
+                ?.takeIf { it.isNotBlank() } ?: return@map null
+            val userAgent = prefs[stringPreferencesKey(FINGERPRINT_USER_AGENT_VALUE_KEY)]
+                ?.takeIf { it.isNotBlank() } ?: return@map null
+            SavedUserAgent(
+                id = id,
+                label = prefs[stringPreferencesKey(FINGERPRINT_USER_AGENT_LABEL_KEY)]
+                    ?.takeIf { it.isNotBlank() } ?: id,
+                userAgent = userAgent,
+            )
+        }
+
+    suspend fun getSavedUserAgent(): SavedUserAgent? =
+        savedUserAgentFlow().first()
+
+    suspend fun saveSavedUserAgent(saved: SavedUserAgent) {
+        dataStore.edit { prefs ->
+            prefs[stringPreferencesKey(FINGERPRINT_USER_AGENT_ID_KEY)] = saved.id
+            prefs[stringPreferencesKey(FINGERPRINT_USER_AGENT_LABEL_KEY)] = saved.label
+            prefs[stringPreferencesKey(FINGERPRINT_USER_AGENT_VALUE_KEY)] = saved.userAgent
+        }
+    }
+
+    suspend fun clearSavedUserAgent() {
+        dataStore.edit { prefs ->
+            prefs.remove(stringPreferencesKey(FINGERPRINT_USER_AGENT_ID_KEY))
+            prefs.remove(stringPreferencesKey(FINGERPRINT_USER_AGENT_LABEL_KEY))
+            prefs.remove(stringPreferencesKey(FINGERPRINT_USER_AGENT_VALUE_KEY))
         }
     }
 

@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,14 +45,21 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.anon.privacy.data.FINGERPRINT_KEY
 import com.anon.privacy.data.FIREWALL_KEY
+import com.anon.privacy.data.LOCATION_KEY
+import com.anon.privacy.data.PROXY_KEY
+import com.anon.privacy.data.SavedGpsLocation
+import com.anon.privacy.data.SavedUserAgent
 import com.anon.privacy.data.ThemeMode
 import com.anon.privacy.firewall.FilterListStatus
+import com.anon.privacy.location.AddressSearchResult
 import com.anon.privacy.service.FirewallController
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -59,14 +69,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.anon.privacy.data.PROTECTION_KEYS
+import com.anon.privacy.ui.viewmodel.AddressSearchUiState
+import com.anon.privacy.ui.viewmodel.CUSTOM_USER_AGENT_ID
 import com.anon.privacy.ui.viewmodel.DashboardViewModel
+import com.anon.privacy.ui.viewmodel.GpsPoint
+import com.anon.privacy.ui.viewmodel.USER_AGENT_PRESETS
 import java.text.DateFormat
 import java.util.Date
 
@@ -78,9 +94,24 @@ private data class LayerSpec(
 )
 
 private val Layers = listOf(
-    LayerSpec("fingerprint", "Fingerprint mask", "Spoof device fingerprint signals", Icons.Default.Fingerprint),
-    LayerSpec("proxy", "Proxy path", "Route traffic through protected path", Icons.Default.VpnKey),
-    LayerSpec("location", "Location shield", "Limit precise location exposure", Icons.Default.LocationOn),
+    LayerSpec(
+        FINGERPRINT_KEY,
+        "Fingerprint mask",
+        "Choose a browser user agent in the Fingerprint tab",
+        Icons.Default.Fingerprint,
+    ),
+    LayerSpec(
+        PROXY_KEY,
+        "Proxy path",
+        "Placeholder — peer node assignment coming soon",
+        Icons.Default.VpnKey,
+    ),
+    LayerSpec(
+        LOCATION_KEY,
+        "GPS location",
+        "Preview a saved location or your actual location",
+        Icons.Default.LocationOn,
+    ),
     LayerSpec("agent", "Agent loop", "Background protection agent", Icons.Default.Security),
     LayerSpec(
         FIREWALL_KEY,
@@ -103,7 +134,17 @@ fun DashboardScreen(
     val user by viewModel.currentUser.collectAsState()
     val firewallState by viewModel.firewallState.collectAsState()
     val filterListStatus by viewModel.filterListStatus.collectAsState()
+    val savedGpsLocation by viewModel.savedGpsLocation.collectAsState()
+    val actualGpsLocation by viewModel.actualGpsLocation.collectAsState()
+    val addressSearch by viewModel.addressSearch.collectAsState()
+    val savedUserAgent by viewModel.savedUserAgent.collectAsState()
+    val selectedUserAgentId by viewModel.selectedUserAgentId.collectAsState()
+    val customUserAgent by viewModel.customUserAgent.collectAsState()
+    val userAgentError by viewModel.userAgentError.collectAsState()
     val firewallEnabled = protection[FIREWALL_KEY]
+    val locationEnabled = protection[LOCATION_KEY]
+    val fingerprintEnabled = protection[FINGERPRINT_KEY]
+    val proxyEnabled = protection[PROXY_KEY]
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -111,8 +152,11 @@ fun DashboardScreen(
         viewModel.onVpnPermissionResult(result.resultCode == Activity.RESULT_OK)
     }
 
-    LaunchedEffect(firewallEnabled, tab) {
-        if (!firewallEnabled && tab == DashboardViewModel.TAB_FIREWALL) {
+    LaunchedEffect(firewallEnabled, locationEnabled, fingerprintEnabled, tab) {
+        if ((!firewallEnabled && tab == DashboardViewModel.TAB_FIREWALL) ||
+            (!locationEnabled && tab == DashboardViewModel.TAB_GPS) ||
+            (!fingerprintEnabled && tab == DashboardViewModel.TAB_FINGERPRINT)
+        ) {
             viewModel.setTab(DashboardViewModel.TAB_SHIELD)
         }
     }
@@ -171,6 +215,34 @@ fun DashboardScreen(
                     label = { Text("Firewall") },
                 )
                 NavigationBarItem(
+                    selected = tab == DashboardViewModel.TAB_GPS,
+                    enabled = locationEnabled,
+                    onClick = {
+                        if (locationEnabled) {
+                            viewModel.setTab(DashboardViewModel.TAB_GPS)
+                        }
+                    },
+                    icon = { Icon(Icons.Default.LocationOn, contentDescription = "GPS") },
+                    label = { Text("GPS") },
+                )
+                NavigationBarItem(
+                    selected = tab == DashboardViewModel.TAB_FINGERPRINT,
+                    enabled = fingerprintEnabled,
+                    onClick = {
+                        if (fingerprintEnabled) {
+                            viewModel.setTab(DashboardViewModel.TAB_FINGERPRINT)
+                        }
+                    },
+                    icon = { Icon(Icons.Default.Fingerprint, contentDescription = "Fingerprint") },
+                    label = { Text("Fingerprint") },
+                )
+                NavigationBarItem(
+                    selected = tab == DashboardViewModel.TAB_PROXY,
+                    onClick = { viewModel.setTab(DashboardViewModel.TAB_PROXY) },
+                    icon = { Icon(Icons.Default.VpnKey, contentDescription = "Proxy") },
+                    label = { Text("Proxy") },
+                )
+                NavigationBarItem(
                     selected = tab == DashboardViewModel.TAB_SETTINGS,
                     onClick = { viewModel.setTab(DashboardViewModel.TAB_SETTINGS) },
                     icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
@@ -203,6 +275,37 @@ fun DashboardScreen(
                 },
                 onStart = viewModel::startFirewall,
                 onUpdateLists = { viewModel.refreshFilterLists(force = true) },
+                onOpenShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
+            )
+            DashboardViewModel.TAB_GPS -> GpsTab(
+                padding = padding,
+                enabled = locationEnabled,
+                savedLocation = savedGpsLocation,
+                actualLocation = actualGpsLocation,
+                searchState = addressSearch,
+                onRefreshActualLocation = viewModel::refreshActualLocation,
+                onQueryChange = viewModel::updateAddressQuery,
+                onSearch = viewModel::searchAddresses,
+                onSelectAddress = viewModel::selectAddress,
+                onClearSavedLocation = viewModel::clearSavedGpsLocation,
+                onOpenShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
+            )
+            DashboardViewModel.TAB_FINGERPRINT -> FingerprintTab(
+                padding = padding,
+                enabled = fingerprintEnabled,
+                savedUserAgent = savedUserAgent,
+                selectedUserAgentId = selectedUserAgentId,
+                customUserAgent = customUserAgent,
+                error = userAgentError,
+                onSelectPreset = viewModel::selectUserAgentPreset,
+                onCustomUserAgentChange = viewModel::updateCustomUserAgent,
+                onSave = viewModel::saveUserAgentSelection,
+                onClear = viewModel::clearUserAgentSelection,
+                onOpenShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
+            )
+            DashboardViewModel.TAB_PROXY -> ProxyPlaceholderTab(
+                padding = padding,
+                enabled = proxyEnabled,
                 onOpenShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
             )
             else -> SettingsTab(
@@ -597,6 +700,670 @@ private fun formatFilterUpdated(timestamp: Long?): String =
     timestamp?.let {
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
     } ?: "Not downloaded yet"
+
+@Composable
+private fun GpsTab(
+    padding: PaddingValues,
+    enabled: Boolean,
+    savedLocation: SavedGpsLocation?,
+    actualLocation: GpsPoint?,
+    searchState: AddressSearchUiState,
+    onRefreshActualLocation: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    onSelectAddress: (AddressSearchResult) -> Unit,
+    onClearSavedLocation: () -> Unit,
+    onOpenShield: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val savedPoint = savedLocation?.let {
+        GpsPoint(latitude = it.latitude, longitude = it.longitude)
+    }
+    val showingSaved = enabled && savedLocation != null
+    val displayPoint = if (showingSaved) savedPoint else actualLocation
+    val mapUrl = remember(displayPoint) {
+        displayPoint?.let { point ->
+            val delta = 0.01
+            val bbox =
+                "${point.longitude - delta},${point.latitude - delta}," +
+                    "${point.longitude + delta},${point.latitude + delta}"
+            "https://www.openstreetmap.org/export/embed.html?" +
+                "bbox=$bbox&layer=mapnik&marker=${point.latitude},${point.longitude}"
+        }
+    }
+
+    val statusTitle = when {
+        showingSaved -> "Saved GPS location active"
+        actualLocation != null -> "Showing your actual location"
+        else -> "Location unavailable"
+    }
+    val statusMessage = when {
+        showingSaved ->
+            savedLocation?.label?.takeIf { it.isNotBlank() }
+                ?: "Showing your saved GPS location on the map."
+        actualLocation != null ->
+            "No saved GPS location is active. This map is showing your current actual location."
+        else ->
+            "Enable device location and grant location permission to see your current location."
+    }
+
+    LaunchedEffect(Unit) { onRefreshActualLocation() }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            val container = if (showingSaved) scheme.primaryContainer else scheme.surfaceVariant
+            val content = if (showingSaved) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+            Card(
+                colors = CardDefaults.cardColors(containerColor = container),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LocationOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp),
+                        tint = content,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(statusTitle, style = type.titleLarge, color = content)
+                    Text(
+                        text = statusMessage,
+                        style = type.bodyMedium,
+                        color = content.copy(alpha = 0.85f),
+                    )
+                }
+            }
+        }
+
+        if (!enabled) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            "Turn on GPS location in Shield to use this tab.",
+                            style = type.bodyMedium,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = onOpenShield,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Open Shield")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Column {
+                    val point = displayPoint
+                    val url = mapUrl
+                    if (point == null || url == null) {
+                        Text(
+                            text = "Map unavailable until a location is available.",
+                            style = type.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    } else {
+                        AndroidView(
+                            factory = { context ->
+                                WebView(context).apply {
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    webViewClient = WebViewClient()
+                                    tag = url
+                                    loadUrl(url)
+                                }
+                            },
+                            update = { webView ->
+                                if (webView.tag != url) {
+                                    webView.tag = url
+                                    webView.loadUrl(url)
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(300.dp),
+                        )
+                        Text(
+                            text = "Map data © OpenStreetMap contributors",
+                            style = type.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (savedLocation != null) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                    Column {
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    savedLocation.label ?: "Saved GPS location",
+                                    style = type.titleMedium,
+                                )
+                            },
+                            supportingContent = {
+                                val suffix = if (showingSaved) {
+                                    "Shown on map"
+                                } else {
+                                    "Not shown while GPS is off"
+                                }
+                                Text(
+                                    "${savedLocation.latitude}, ${savedLocation.longitude} · $suffix",
+                                    style = type.bodyMedium,
+                                )
+                            },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                )
+                            },
+                        )
+                        TextButton(
+                            onClick = onClearSavedLocation,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        ) {
+                            Text("Clear saved location", color = scheme.error)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text("Find a saved location", style = type.titleMedium, color = scheme.primary)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    OutlinedTextField(
+                        value = searchState.query,
+                        onValueChange = onQueryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Address or place") },
+                        placeholder = { Text("City, street, or place") },
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = onSearch,
+                        enabled = enabled && !searchState.searching,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (searchState.searching) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Searching…")
+                        } else {
+                            Text("Search address")
+                        }
+                    }
+                    searchState.error?.let { error ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(error, style = type.bodyMedium, color = scheme.error)
+                    }
+                }
+            }
+        }
+
+        if (searchState.results.isNotEmpty()) {
+            items(
+                searchState.results,
+                key = { "gps-${it.latitude}-${it.longitude}-${it.displayName}" },
+            ) { result ->
+                Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                    Column {
+                        ListItem(
+                            headlineContent = { Text(result.displayName, style = type.titleMedium) },
+                            supportingContent = {
+                                Text(
+                                    "${result.latitude}, ${result.longitude}",
+                                    style = type.bodyMedium,
+                                )
+                            },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                )
+                            },
+                        )
+                        TextButton(
+                            onClick = { onSelectAddress(result) },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        ) {
+                            Text("Save this location")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text("Current location", style = type.titleMedium, color = scheme.primary)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Column {
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                if (actualLocation != null) {
+                                    "${actualLocation.latitude}, ${actualLocation.longitude}"
+                                } else {
+                                    "Actual location unavailable"
+                                },
+                                style = type.titleMedium,
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                "Shown on the map when no saved GPS location is active.",
+                                style = type.bodyMedium,
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                            )
+                        },
+                    )
+                    TextButton(
+                        onClick = onRefreshActualLocation,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        Text("Refresh current location")
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Text(
+                    text = "Saved locations are stored on this device and restored on your next login. Address search uses OpenStreetMap Nominatim.",
+                    style = type.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FingerprintTab(
+    padding: PaddingValues,
+    enabled: Boolean,
+    savedUserAgent: SavedUserAgent?,
+    selectedUserAgentId: String?,
+    customUserAgent: String,
+    error: String?,
+    onSelectPreset: (String) -> Unit,
+    onCustomUserAgentChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onClear: () -> Unit,
+    onOpenShield: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = scheme.primaryContainer),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Fingerprint,
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp),
+                        tint = scheme.onPrimaryContainer,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (savedUserAgent != null) {
+                            "Saved user agent active"
+                        } else {
+                            "No user agent saved"
+                        },
+                        style = type.titleLarge,
+                        color = scheme.onPrimaryContainer,
+                    )
+                    Text(
+                        text = savedUserAgent?.label
+                            ?: "Choose a preset or enter a custom Chrome user agent, then save it.",
+                        style = type.bodyMedium,
+                        color = scheme.onPrimaryContainer.copy(alpha = 0.85f),
+                    )
+                }
+            }
+        }
+
+        if (!enabled) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            "Turn on Fingerprint mask in Shield to use this tab.",
+                            style = type.bodyMedium,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = onOpenShield,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Open Shield")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            savedUserAgent?.label ?: "No saved selection",
+                            style = type.titleMedium,
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            savedUserAgent?.userAgent
+                                ?: "Your saved choice will persist on your next login.",
+                            style = type.labelSmall,
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            Icons.Default.Fingerprint,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                        )
+                    },
+                )
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text("Common user agents", style = type.titleMedium, color = scheme.primary)
+        }
+
+        items(USER_AGENT_PRESETS, key = { preset -> preset.id }) { preset ->
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                ListItem(
+                    headlineContent = { Text(preset.label, style = type.titleMedium) },
+                    supportingContent = {
+                        Column {
+                            Text(preset.detail, style = type.bodyMedium)
+                            Text(
+                                preset.userAgent,
+                                style = type.labelSmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
+                    },
+                    leadingContent = {
+                        Icon(
+                            Icons.Default.Fingerprint,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                        )
+                    },
+                    trailingContent = {
+                        Checkbox(
+                            checked = selectedUserAgentId == preset.id,
+                            onCheckedChange = { checked ->
+                                if (checked) onSelectPreset(preset.id)
+                            },
+                        )
+                    },
+                )
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text("Custom user agent", style = type.titleMedium, color = scheme.primary)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Use custom user agent",
+                            style = type.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Checkbox(
+                            checked = selectedUserAgentId == CUSTOM_USER_AGENT_ID,
+                            onCheckedChange = { checked ->
+                                if (checked) onCustomUserAgentChange(customUserAgent)
+                            },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = customUserAgent,
+                        onValueChange = onCustomUserAgentChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Custom user agent") },
+                        placeholder = { Text("Paste a Chrome user-agent string") },
+                        minLines = 3,
+                    )
+                }
+            }
+        }
+
+        error?.let { message ->
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                    Text(
+                        text = message,
+                        style = type.bodyMedium,
+                        color = scheme.error,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = onSave,
+                enabled = enabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Text("Save selection", style = type.labelLarge)
+            }
+        }
+
+        if (savedUserAgent != null) {
+            item {
+                TextButton(
+                    onClick = onClear,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Clear saved user agent", color = scheme.error)
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Text(
+                    text = "Saving stores this selection on this device for your next login. It does not change Chrome's own settings.",
+                    style = type.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProxyPlaceholderTab(
+    padding: PaddingValues,
+    enabled: Boolean,
+    onOpenShield: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VpnKey,
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp),
+                        tint = scheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("Proxy coming soon", style = type.titleLarge)
+                    Text(
+                        text = if (enabled) {
+                            "Proxy is turned on in Shield, but the backend is not connected yet. No proxy node has been assigned."
+                        } else {
+                            "Peer proxy assignment is not connected yet."
+                        },
+                        style = type.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                ListItem(
+                    headlineContent = { Text("Assigned node", style = type.titleMedium) },
+                    supportingContent = {
+                        Text(
+                            "None — backend not connected",
+                            style = type.bodyMedium,
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            Icons.Default.VpnKey,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                        )
+                    },
+                )
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text("Planned behavior", style = type.titleMedium, color = scheme.primary)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("• Assign a random online proxy node when Proxy is on.", style = type.bodyMedium)
+                    Text("• Reassign another node if the assigned node goes offline.", style = type.bodyMedium)
+                    Text("• Do not assign a node when only one user is online.", style = type.bodyMedium)
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = onOpenShield,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Open Shield")
+            }
+        }
+    }
+}
 
 @Composable
 private fun SettingsTab(
