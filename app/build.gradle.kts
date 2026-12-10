@@ -6,6 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+import java.net.URI
 import java.util.Properties
 
 android {
@@ -168,7 +169,7 @@ val generateNetworkSecurityConfig by tasks.registering {
             ?: System.getenv("C2_URL")?.takeIf { it.isNotBlank() }
             ?: props.getProperty("C2_URL")?.takeIf { it.isNotBlank() }
             ?: "https://anon-c2.example.workers.dev"
-        val host = java.net.URI(c2Url).host ?: "anon-c2.example.workers.dev"
+        val host = URI(c2Url).host ?: "anon-c2.example.workers.dev"
         val outDir = networkSecurityConfigDir.get().asFile
         outDir.mkdirs()
         File(outDir, "network_security_config.xml").writeText(
