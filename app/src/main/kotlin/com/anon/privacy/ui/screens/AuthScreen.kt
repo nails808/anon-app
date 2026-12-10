@@ -81,14 +81,14 @@ fun AuthScreen(onAuthenticated: (AnonUser) -> Unit) {
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
                     selected = viewModel.loginMode,
-                    onClick = { viewModel.setLoginMode(true) },
+                    onClick = { viewModel.updateLoginMode(true) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                 ) {
                     Text("Log in")
                 }
                 SegmentedButton(
                     selected = !viewModel.loginMode,
-                    onClick = { viewModel.setLoginMode(false) },
+                    onClick = { viewModel.updateLoginMode(false) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                 ) {
                     Text("Create account")
@@ -99,7 +99,7 @@ fun AuthScreen(onAuthenticated: (AnonUser) -> Unit) {
 
             OutlinedTextField(
                 value = viewModel.email,
-                onValueChange = viewModel::setEmail,
+                onValueChange = viewModel::updateEmail,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Email") },
                 placeholder = { Text("you@example.com") },
@@ -115,7 +115,7 @@ fun AuthScreen(onAuthenticated: (AnonUser) -> Unit) {
 
             OutlinedTextField(
                 value = viewModel.password,
-                onValueChange = viewModel::setPassword,
+                onValueChange = viewModel::updatePassword,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Password") },
                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
@@ -147,7 +147,7 @@ fun AuthScreen(onAuthenticated: (AnonUser) -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = viewModel.confirmPassword,
-                    onValueChange = viewModel::setConfirmPassword,
+                    onValueChange = viewModel::updateConfirmPassword,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Confirm password") },
                     leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
@@ -184,7 +184,7 @@ fun AuthScreen(onAuthenticated: (AnonUser) -> Unit) {
             ) {
                 Checkbox(
                     checked = viewModel.remember,
-                    onCheckedChange = viewModel::setRemember,
+                    onCheckedChange = viewModel::updateRemember,
                 )
                 Text(
                     text = "Remember email",

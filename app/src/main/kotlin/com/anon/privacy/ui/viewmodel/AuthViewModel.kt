@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.anon.privacy.data.ApiException
 import com.anon.privacy.data.ApiService
 import com.anon.privacy.data.AnonUser
 import com.anon.privacy.data.SessionRepository
@@ -42,13 +41,10 @@ class AuthViewModel @Inject constructor(
     var fieldErrors by mutableStateOf(emptyMap<String, String?>())
         private set
 
-    private val _navigateToDashboard = androidx.lifecycle.MutableLiveData<AnonUser>()
-    val navigateToDashboard = _navigateToDashboard as androidx.lifecycle.LiveData<AnonUser>
-
     init {
         viewModelScope.launch {
-            session.getRememberedEmail().let { remembered ->
-                if (remembered != null && remembered.isNotEmpty()) {
+            session.getRememberedEmail()?.let { remembered ->
+                if (remembered.isNotEmpty()) {
                     email = remembered
                     remember = true
                 }
@@ -56,18 +52,38 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun setLoginMode(mode: Boolean) {
+    fun updateLoginMode(mode: Boolean) {
         loginMode = mode
         error = null
         fieldErrors = emptyMap()
     }
 
-    fun setEmail(value: String) { email = value; clearErrorFor("email") }
-    fun setPassword(value: String) { password = value; clearErrorFor("password") }
-    fun setConfirmPassword(value: String) { confirmPassword = value; clearErrorFor("confirm") }
-    fun toggleShowPassword() { showPassword = !showPassword }
-    fun toggleShowConfirm() { showConfirm = !showConfirm }
-    fun setRemember(value: Boolean) { remember = value }
+    fun updateEmail(value: String) {
+        email = value
+        clearErrorFor("email")
+    }
+
+    fun updatePassword(value: String) {
+        password = value
+        clearErrorFor("password")
+    }
+
+    fun updateConfirmPassword(value: String) {
+        confirmPassword = value
+        clearErrorFor("confirm")
+    }
+
+    fun toggleShowPassword() {
+        showPassword = !showPassword
+    }
+
+    fun toggleShowConfirm() {
+        showConfirm = !showConfirm
+    }
+
+    fun updateRemember(value: Boolean) {
+        remember = value
+    }
 
     private fun clearErrorFor(field: String) {
         fieldErrors = fieldErrors.toMutableMap().apply { remove(field) }
@@ -117,19 +133,5 @@ class AuthViewModel @Inject constructor(
                 busy = false
             }
         }
-    }
-
-    fun friendlyError(e: Throwable): String {
-        if (e is ApiException) {
-            val msg = e.message.lowercase()
-            return when {
-                e.status == 429 -> "Too many attempts. Please wait a few minutes and try again."
-                msg.contains("already exists") -> "That email is already registered. Try logging in instead."
-                msg.contains("invalid email or password") -> "Email or password is incorrect."
-                msg.contains("not available") -> "This account is not available."
-                else -> e.message ?: "Something went wrong."
-            }
-        }
-        return "Something went wrong. Please try again."
     }
 }
