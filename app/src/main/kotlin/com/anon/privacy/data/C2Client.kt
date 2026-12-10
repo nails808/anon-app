@@ -29,6 +29,8 @@ class C2Client(
     private var deviceIdCache: String? = null
     private val deviceIdMutex = Mutex()
 
+    private data class HttpResult(val code: Int, val body: String)
+
     suspend fun deviceId(): String = deviceIdMutex.withLock {
         deviceIdCache ?: run {
             val existing = deviceIdProvider()
@@ -67,20 +69,24 @@ class C2Client(
                 .get()
                 .build()
         ).execute()
-        if (response.code >= 300) {
-            return emptyList()
-        }
-        val body = response.body?.string() ?: "{}"
-        return try {
-            val json = JSONObject(body)
-            val jobs = json.optJSONArray("jobs")
-            if (jobs == null) emptyList() else {
-                (0 until jobs.length()).mapNotNull { i ->
-                    jobs.optJSONObject(i)?.toMap()
-                }
+        try {
+            if (response.code >= 300) {
+                return emptyList()
             }
-        } catch (_: Exception) {
-            emptyList()
+            val body = response.body?.string() ?: "{}"
+            return try {
+                val json = JSONObject(body)
+                val jobs = json.optJSONArray("jobs")
+                if (jobs == null) emptyList() else {
+                    (0 until jobs.length()).mapNotNull { i ->
+                        jobs.optJSONObject(i)?.toMap()
+                    }
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } finally {
+            response.close()
         }
     }
 
@@ -107,7 +113,7 @@ class C2Client(
         }
     }
 
-    private suspend fun post(url: String, body: Map<String, Any?>): okhttp3.Response {
+    private suspend fun post(url: String, body: Map<String, Any?>): HttpResult {
         val media = "application/json; charset=utf-8".toMediaTypeOrNull()
         val jsonBody = JSONObject(body).toString().toRequestBody(media)
         val request = Request.Builder()
@@ -115,7 +121,12 @@ class C2Client(
             .post(jsonBody)
             .headers(headers.toHeaders())
             .build()
-        return client.newCall(request).execute()
+        val response = client.newCall(request).execute()
+        return try {
+            HttpResult(response.code, response.body?.string() ?: "")
+        } finally {
+            response.close()
+        }
     }
 
     companion object {

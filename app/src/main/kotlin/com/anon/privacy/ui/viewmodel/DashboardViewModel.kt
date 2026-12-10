@@ -140,6 +140,7 @@ class DashboardViewModel @Inject constructor(
             session.clearToken()
             session.setCurrentUser(null)
             _currentUser.value = null
+            agent.stop()
         }
     }
 }

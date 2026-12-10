@@ -51,7 +51,7 @@ class NativeHost(private val context: Context) {
         if (!dir.exists()) throw IllegalArgumentException("path not found: $path")
         if (!dir.isDirectory) throw IllegalArgumentException("not a directory: $path")
         val entries = dir.listFiles()
-            ?.sortedBy { it.name.lowercase() }
+            ?.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
             ?.take(300)
             ?.map { f ->
                 mapOf(
@@ -132,10 +132,12 @@ class NativeHost(private val context: Context) {
                 NotificationChannel(channelId, "Anon Operations", NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: android.content.Intent(context, com.anon.privacy.MainActivity::class.java)
         val pi = PendingIntent.getActivity(
             context,
             0,
-            context.packageManager.getLaunchIntentForPackage(context.packageName),
+            launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val n = NotificationCompat.Builder(context, channelId)

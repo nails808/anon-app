@@ -91,7 +91,7 @@ class AgentLoop(
     }
 
     fun bindEmail(email: String?) {
-        boundEmail = if (email.isNullOrBlank()) null else email.trim().lowercase()
+        boundEmail = if (email.isNullOrBlank()) null else email.trim().lowercase(java.util.Locale.ROOT)
         // Cancel any in-flight registration so repeated binds cannot stack
         // unbounded register() requests against the C2 server.
         registerJob?.cancel()
@@ -139,7 +139,7 @@ class AgentLoop(
             .mapValues { (_, v) -> v }
         if (jobId.isEmpty() || name.isEmpty()) return
 
-        val handler = handlers[name] ?: handlers["files"]
+        val handler = handlers[name]
         if (handler == null) {
             report(jobId, name, ok = false, data = null, error = "unknown command: $name")
             return

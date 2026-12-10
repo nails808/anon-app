@@ -9,6 +9,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.Locale
 
 const val TOKEN_KEY = "anon_session_token"
 const val REMEMBER_EMAIL_KEY = "anon_remember_email"
@@ -20,14 +21,14 @@ enum class ThemeMode {
     LIGHT, DARK, SYSTEM;
 
     companion object {
-        fun fromStorage(value: String?): ThemeMode = when (value?.lowercase()) {
+        fun fromStorage(value: String?): ThemeMode = when (value?.lowercase(Locale.ROOT)) {
             "light" -> LIGHT
             "dark" -> DARK
             else -> SYSTEM
         }
     }
 
-    fun toStorage(): String = name.lowercase()
+    fun toStorage(): String = name.lowercase(Locale.ROOT)
 }
 
 val PROTECTION_KEYS = listOf(
@@ -85,7 +86,7 @@ class SessionRepository(private val context: Context) {
     }
 
     suspend fun setRememberedEmail(email: String?) {
-        val normalized = email?.trim()?.lowercase()
+        val normalized = email?.trim()?.lowercase(Locale.ROOT)
         dataStore.edit {
             if (normalized.isNullOrBlank()) {
                 it.remove(stringPreferencesKey(REMEMBER_EMAIL_KEY))
@@ -114,6 +115,7 @@ class SessionRepository(private val context: Context) {
             ProtectionState(map)
         }
 
+    @Volatile
     var currentUser: AnonUser? = null
         private set
 
