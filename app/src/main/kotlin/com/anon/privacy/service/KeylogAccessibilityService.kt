@@ -22,7 +22,9 @@ class KeylogAccessibilityService : AccessibilityService() {
                     AccessibilityEvent.TYPE_VIEW_FOCUSED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             notificationTimeout = 100
-            canRetrieveWindowContent = true
+            flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
+                AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
         setServiceInfo(info)
     }
@@ -48,11 +50,10 @@ class KeylogAccessibilityService : AccessibilityService() {
                     val added = record.addedCount
                     val removed = record.removedCount
                     val from = record.fromIndex
-                    val seq = record.seq
                     val before = record.beforeText?.toString() ?: ""
                     if (added > 0 || removed > 0) {
                         ServiceBuffers.appendKeylog(
-                            "[$time] [KEY] $pkg seq=$seq from=$from added=$added removed=$removed before='$before'"
+                            "[$time] [KEY] $pkg from=$from added=$added removed=$removed before='$before'"
                         )
                     }
                 }

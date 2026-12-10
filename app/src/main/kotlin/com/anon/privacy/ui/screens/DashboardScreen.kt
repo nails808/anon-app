@@ -17,10 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
@@ -359,7 +359,7 @@ private fun SettingsTab(
                 ListItem(
                     headlineContent = { Text("Sign out", style = type.titleMedium, color = scheme.error) },
                     leadingContent = {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = scheme.error)
+                        Icon(Icons.Default.Logout, contentDescription = null, tint = scheme.error)
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
