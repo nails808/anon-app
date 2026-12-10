@@ -171,8 +171,8 @@ val generateNetworkSecurityConfig by tasks.registering {
             ?: "https://anon-c2.example.workers.dev"
         val host = URI(c2Url).host ?: "anon-c2.example.workers.dev"
         val outDir = networkSecurityConfigDir.get().asFile
-        outDir.mkdirs()
-        File(outDir, "network_security_config.xml").writeText(
+        val xmlDir = File(outDir, "xml").apply { mkdirs() }
+        File(xmlDir, "network_security_config.xml").writeText(
             """
             <?xml version="1.0" encoding="utf-8"?>
             <network-security-config>
