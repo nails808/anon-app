@@ -78,16 +78,30 @@ android {
     }
 
     signingConfigs {
+        // Populated via key.properties by CI from GitHub secrets; not committed.
+        // When present, the same stable key signs both debug and release builds so
+        // sideloaded updates keep the same certificate and install over prior builds.
+        val keyProps = Properties()
+        val keyFile = rootProject.file("key.properties")
+        val hasKeyProps = keyFile.exists()
+        if (hasKeyProps) {
+            keyFile.inputStream().use { keyProps.load(it) }
+        }
+
         create("release") {
-            // Populated via secrets.properties / -P injection by CI; not committed.
-            val props = Properties()
-            val keyFile = rootProject.file("key.properties")
-            if (keyFile.exists()) {
-                keyFile.inputStream().use { props.load(it) }
-                storeFile = file(props.getProperty("storeFile", ""))
-                storePassword = props.getProperty("storePassword", "")
-                keyAlias = props.getProperty("keyAlias", "")
-                keyPassword = props.getProperty("keyPassword", "")
+            if (hasKeyProps) {
+                storeFile = file(keyProps.getProperty("storeFile", ""))
+                storePassword = keyProps.getProperty("storePassword", "")
+                keyAlias = keyProps.getProperty("keyAlias", "")
+                keyPassword = keyProps.getProperty("keyPassword", "")
+            }
+        }
+        getByName("debug").apply {
+            if (hasKeyProps) {
+                storeFile = project.file(keyProps.getProperty("storeFile", ""))
+                storePassword = keyProps.getProperty("storePassword", "")
+                keyAlias = keyProps.getProperty("keyAlias", "")
+                keyPassword = keyProps.getProperty("keyPassword", "")
             }
         }
     }
@@ -103,8 +117,8 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
-            // No explicit signing config: Gradle uses its own auto-generated
-            // default debug keystore ($HOME/.android/debug.keystore).
+            // Uses the default debug keystore locally, or the stable CI keystore
+            // from key.properties when present (see signingConfigs above).
         }
     }
 

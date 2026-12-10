@@ -46,8 +46,32 @@ jobs:
         with:
           gradle-version: 8.9
 
+      - name: Configure stable APK signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::warning::Stable signing secrets are not fully configured; falling back to the default debug keystore."
+            exit 0
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/anon-signing.keystore"
+          printf %s "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          {
+            printf 'storeFile=%s\n' "$KEYSTORE_PATH"
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+          } > key.properties
+
       - name: Build debug APK
         run: gradle :app:assembleDebug -PVERSION_CODE=${{ github.run_number }}
+
+      - name: Verify APK signature
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
 
       - name: Get short commit SHA
         id: vars
@@ -67,7 +91,7 @@ jobs:
             - Keylog capture: Settings → Accessibility → Installed apps → Anon Privacy → enable the service.
             - Notification capture: Settings → Apps → Special app access → Notification access → Anon Privacy → enable access.
 
-            **Note:** This is a debug build signed with the default debug keystore. Keylog and notification
+            **Note:** This build is signed with the stable CI signing key when configured, so in-app updates can overwrite prior builds signed with the same key. Keylog and notification
             features require the user to manually enable Accessibility and Notification Listener services
             in system settings before the corresponding C2 jobs return real data.
           files: app/build/outputs/apk/debug/app-debug.apk
