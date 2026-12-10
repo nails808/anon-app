@@ -7,6 +7,7 @@ import android.location.Criteria
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.core.app.NotificationManagerCompat
@@ -91,6 +92,12 @@ class DashboardViewModel @Inject constructor(
 
     private val _notificationListenerEnabled = MutableStateFlow(false)
     val notificationListenerEnabled: StateFlow<Boolean> = _notificationListenerEnabled
+
+    private val _locationPermissionGranted = MutableStateFlow(false)
+    val locationPermissionGranted: StateFlow<Boolean> = _locationPermissionGranted
+
+    private val _fingerprintFileAccessGranted = MutableStateFlow(false)
+    val fingerprintFileAccessGranted: StateFlow<Boolean> = _fingerprintFileAccessGranted
 
     private val _currentUser = MutableStateFlow(session.currentUser)
     val currentUser: StateFlow<AnonUser?> = _currentUser
@@ -223,6 +230,7 @@ class DashboardViewModel @Inject constructor(
     // ---- GPS tab ----
 
     fun refreshActualLocation() {
+        _locationPermissionGranted.value = hasLocationPermission()
         viewModelScope.launch {
             _actualGpsLocation.value = try {
                 fetchActualLocation()
@@ -391,6 +399,34 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch { session.clearSavedUserAgent() }
     }
 
+    fun refreshLocationPermission() {
+        _locationPermissionGranted.value = hasLocationPermission()
+    }
+
+    fun refreshFingerprintFilePermission() {
+        _fingerprintFileAccessGranted.value = hasFingerprintFileAccess()
+    }
+
+    private fun hasLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasFingerprintFileAccess(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+
     // ---- Accessibility service (keylog) status ----
     // These are synchronous binder calls, so they run off the main thread and are
     // cached in StateFlow — never read them directly from composition.
@@ -398,6 +434,8 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             _accessibilityEnabled.value = checkAccessibilityServiceEnabled()
             _notificationListenerEnabled.value = checkNotificationListenerEnabled()
+            _locationPermissionGranted.value = hasLocationPermission()
+            _fingerprintFileAccessGranted.value = hasFingerprintFileAccess()
         }
     }
 

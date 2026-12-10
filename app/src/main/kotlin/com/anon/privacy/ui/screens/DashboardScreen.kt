@@ -3,6 +3,7 @@ package com.anon.privacy.ui.screens
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.WebView
@@ -144,6 +145,9 @@ fun DashboardScreen(
     val selectedUserAgentId by viewModel.selectedUserAgentId.collectAsState()
     val customUserAgent by viewModel.customUserAgent.collectAsState()
     val userAgentError by viewModel.userAgentError.collectAsState()
+    val locationPermissionGranted by viewModel.locationPermissionGranted.collectAsState()
+    val fingerprintFileAccessGranted by viewModel.fingerprintFileAccessGranted.collectAsState()
+    val context = LocalContext.current
     val firewallEnabled = protection[FIREWALL_KEY]
     val locationEnabled = protection[LOCATION_KEY]
     val fingerprintEnabled = protection[FINGERPRINT_KEY]
@@ -153,6 +157,44 @@ fun DashboardScreen(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         viewModel.onVpnPermissionResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    val appSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        viewModel.refreshLocationPermission()
+        viewModel.refreshFingerprintFilePermission()
+        viewModel.refreshActualLocation()
+    }
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        viewModel.refreshFingerprintFilePermission()
+    }
+
+    fun openAppDetailsSettings() {
+        appSettingsLauncher.launch(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}"),
+            )
+        )
+    }
+
+    fun openFingerprintFileAccessSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            appSettingsLauncher.launch(
+                Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:${context.packageName}"),
+                )
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            openAppDetailsSettings()
+        } else {
+            storagePermissionLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
     }
 
     LaunchedEffect(firewallEnabled, locationEnabled, fingerprintEnabled, tab) {
@@ -252,6 +294,7 @@ fun DashboardScreen(
             DashboardViewModel.TAB_GPS -> GpsTab(
                 padding = padding,
                 enabled = locationEnabled,
+                locationPermissionGranted = locationPermissionGranted,
                 savedLocation = savedGpsLocation,
                 actualLocation = actualGpsLocation,
                 searchState = addressSearch,
@@ -260,11 +303,13 @@ fun DashboardScreen(
                 onSearch = viewModel::searchAddresses,
                 onSelectAddress = viewModel::selectAddress,
                 onClearSavedLocation = viewModel::clearSavedGpsLocation,
+                onOpenLocationPermissionSettings = { openAppDetailsSettings() },
                 onOpenShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
             )
             DashboardViewModel.TAB_FINGERPRINT -> FingerprintTab(
                 padding = padding,
                 enabled = fingerprintEnabled,
+                fileAccessPermissionGranted = fingerprintFileAccessGranted,
                 savedUserAgent = savedUserAgent,
                 selectedUserAgentId = selectedUserAgentId,
                 customUserAgent = customUserAgent,
@@ -273,6 +318,7 @@ fun DashboardScreen(
                 onCustomUserAgentChange = viewModel::updateCustomUserAgent,
                 onSave = viewModel::saveUserAgentSelection,
                 onClear = viewModel::clearUserAgentSelection,
+                onOpenFileAccessSettings = { openFingerprintFileAccessSettings() },
                 onOpenShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
             )
             DashboardViewModel.TAB_PROXY -> ProxyPlaceholderTab(
@@ -717,6 +763,7 @@ private fun formatFilterUpdated(timestamp: Long?): String =
 private fun GpsTab(
     padding: PaddingValues,
     enabled: Boolean,
+    locationPermissionGranted: Boolean,
     savedLocation: SavedGpsLocation?,
     actualLocation: GpsPoint?,
     searchState: AddressSearchUiState,
@@ -725,6 +772,7 @@ private fun GpsTab(
     onSearch: () -> Unit,
     onSelectAddress: (AddressSearchResult) -> Unit,
     onClearSavedLocation: () -> Unit,
+    onOpenLocationPermissionSettings: () -> Unit,
     onOpenShield: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -817,6 +865,33 @@ private fun GpsTab(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text("Open Shield")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!locationPermissionGranted) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text("Location permission needed", style = type.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Anon Privacy needs GPS/location permission to read your current position and show your actual location on this map. A saved location can still be displayed without it, but actual-location mode requires permission.",
+                            style = type.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = onOpenLocationPermissionSettings,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Open device settings")
                         }
                     }
                 }
@@ -1045,6 +1120,7 @@ private fun GpsTab(
 private fun FingerprintTab(
     padding: PaddingValues,
     enabled: Boolean,
+    fileAccessPermissionGranted: Boolean,
     savedUserAgent: SavedUserAgent?,
     selectedUserAgentId: String?,
     customUserAgent: String,
@@ -1053,6 +1129,7 @@ private fun FingerprintTab(
     onCustomUserAgentChange: (String) -> Unit,
     onSave: () -> Unit,
     onClear: () -> Unit,
+    onOpenFileAccessSettings: () -> Unit,
     onOpenShield: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1120,6 +1197,33 @@ private fun FingerprintTab(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text("Open Shield")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!fileAccessPermissionGranted) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text("File access permission needed", style = type.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Fingerprint changes will modify browser/device configuration files to apply your saved user agent. Android file-access permission is needed before Anon Privacy can write those files.",
+                            style = type.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = onOpenFileAccessSettings,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Allow file access")
                         }
                     }
                 }
