@@ -89,8 +89,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.anon.privacy.data.PROTECTION_KEYS
 import com.anon.privacy.ui.viewmodel.AddressSearchUiState
