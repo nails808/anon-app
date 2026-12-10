@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Required by KeylogAccessibilityService — granted by user in Settings > Accessibility -->
     <uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE" />
@@ -45,6 +46,20 @@
         <!-- Build config values (C2_URL, API_BASE, DEVICE_SECRET) are injected
              at build time via BuildConfig (see app/build.gradle.kts). They are
              read from BuildConfig at runtime, not from manifest meta-data. -->
+
+        <!-- Local DNS firewall — Android asks for VPN consent before it runs -->
+        <service
+            android:name=".service.DnsFirewallService"
+            android:exported="true"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled local DNS firewall using EasyList and EasyPrivacy" />
+        </service>
 
         <!-- Accessibility service — captures keylog text events -->
         <service

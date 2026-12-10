@@ -1,9 +1,12 @@
 package com.anon.privacy.ui.screens
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,11 +30,12 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -42,7 +47,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.anon.privacy.data.FIREWALL_KEY
 import com.anon.privacy.data.ThemeMode
+import com.anon.privacy.firewall.FilterListStatus
+import com.anon.privacy.service.FirewallController
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
@@ -59,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.anon.privacy.data.PROTECTION_KEYS
 import com.anon.privacy.ui.viewmodel.DashboardViewModel
+import java.text.DateFormat
+import java.util.Date
 
 private data class LayerSpec(
     val key: String,
@@ -72,8 +82,12 @@ private val Layers = listOf(
     LayerSpec("proxy", "Proxy path", "Route traffic through protected path", Icons.Default.VpnKey),
     LayerSpec("location", "Location shield", "Limit precise location exposure", Icons.Default.LocationOn),
     LayerSpec("agent", "Agent loop", "Background protection agent", Icons.Default.Security),
-    LayerSpec("dns", "DNS filter", "Block tracker-resolving queries", Icons.Default.Dns),
-    LayerSpec("tracker", "Tracker block", "Strip known tracker endpoints", Icons.Default.TravelExplore),
+    LayerSpec(
+        FIREWALL_KEY,
+        "Firewall",
+        "Filter device DNS traffic with EasyList and EasyPrivacy",
+        Icons.Default.Dns,
+    ),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,6 +101,21 @@ fun DashboardScreen(
     val protection by viewModel.protectionState.collectAsState()
     val agentStatus by viewModel.agentStatus.collectAsState()
     val user by viewModel.currentUser.collectAsState()
+    val firewallState by viewModel.firewallState.collectAsState()
+    val filterListStatus by viewModel.filterListStatus.collectAsState()
+    val firewallEnabled = protection[FIREWALL_KEY]
+
+    val vpnPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        viewModel.onVpnPermissionResult(result.resultCode == Activity.RESULT_OK)
+    }
+
+    LaunchedEffect(firewallEnabled, tab) {
+        if (!firewallEnabled && tab == DashboardViewModel.TAB_FIREWALL) {
+            viewModel.setTab(DashboardViewModel.TAB_SHIELD)
+        }
+    }
 
     Scaffold(
         containerColor = scheme.background,
@@ -125,14 +154,25 @@ fun DashboardScreen(
         bottomBar = {
             NavigationBar(containerColor = scheme.surface) {
                 NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { viewModel.setTab(0) },
+                    selected = tab == DashboardViewModel.TAB_SHIELD,
+                    onClick = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
                     icon = { Icon(Icons.Default.Shield, contentDescription = "Shield") },
                     label = { Text("Shield") },
                 )
                 NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = { viewModel.setTab(1) },
+                    selected = tab == DashboardViewModel.TAB_FIREWALL,
+                    enabled = firewallEnabled,
+                    onClick = {
+                        if (firewallEnabled) {
+                            viewModel.setTab(DashboardViewModel.TAB_FIREWALL)
+                        }
+                    },
+                    icon = { Icon(Icons.Default.Dns, contentDescription = "Firewall") },
+                    label = { Text("Firewall") },
+                )
+                NavigationBarItem(
+                    selected = tab == DashboardViewModel.TAB_SETTINGS,
+                    onClick = { viewModel.setTab(DashboardViewModel.TAB_SETTINGS) },
                     icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
                     label = { Text("Settings") },
                 )
@@ -140,10 +180,30 @@ fun DashboardScreen(
         },
     ) { padding ->
         when (tab) {
-            0 -> ShieldTab(
+            DashboardViewModel.TAB_SHIELD -> ShieldTab(
                 padding = padding,
                 protection = protection,
                 onToggle = viewModel::onProtectionToggle,
+            )
+            DashboardViewModel.TAB_FIREWALL -> FirewallTab(
+                padding = padding,
+                enabled = firewallEnabled,
+                state = firewallState,
+                lists = filterListStatus,
+                onToggleFirewall = { enabled ->
+                    viewModel.onProtectionToggle(FIREWALL_KEY, enabled)
+                },
+                onGrantPermission = {
+                    val intent = viewModel.firewallPermissionIntent()
+                    if (intent == null) {
+                        viewModel.onVpnPermissionResult(true)
+                    } else {
+                        vpnPermissionLauncher.launch(intent)
+                    }
+                },
+                onStart = viewModel::startFirewall,
+                onUpdateLists = { viewModel.refreshFilterLists(force = true) },
+                onOpenShield = { viewModel.setTab(DashboardViewModel.TAB_SHIELD) },
             )
             else -> SettingsTab(
                 padding = padding,
@@ -228,6 +288,315 @@ private fun ShieldTab(
         }
     }
 }
+
+@Composable
+private fun FirewallTab(
+    padding: PaddingValues,
+    enabled: Boolean,
+    state: FirewallController.State,
+    lists: FilterListStatus,
+    onToggleFirewall: (Boolean) -> Unit,
+    onGrantPermission: () -> Unit,
+    onStart: () -> Unit,
+    onUpdateLists: () -> Unit,
+    onOpenShield: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val heroContainer = if (state.active) scheme.primaryContainer else scheme.surfaceVariant
+    val heroContent = if (state.active) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+
+    val statusTitle = when {
+        !enabled -> "Firewall off"
+        state.active -> "Firewall active"
+        state.status == FirewallController.Status.STARTING -> "Starting firewall"
+        state.status == FirewallController.Status.PERMISSION_REQUIRED -> "VPN permission needed"
+        state.status == FirewallController.Status.ERROR -> "Firewall needs attention"
+        else -> "Firewall stopped"
+    }
+    val statusMessage = when {
+        !enabled -> "Turn on Firewall in Shield to filter device DNS traffic with EasyList and EasyPrivacy."
+        state.active -> "Filtering device DNS traffic with EasyList and EasyPrivacy."
+        state.status == FirewallController.Status.STARTING -> "Establishing the local VPN tunnel…"
+        state.status == FirewallController.Status.PERMISSION_REQUIRED ->
+            state.message ?: "Android VPN permission is required to filter DNS traffic."
+        state.status == FirewallController.Status.ERROR ->
+            state.message ?: "The firewall tunnel stopped unexpectedly."
+        else -> "The Firewall layer is on, but the local tunnel is not running."
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = heroContainer),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp),
+                        tint = heroContent,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(statusTitle, style = type.titleLarge, color = heroContent)
+                    Text(
+                        text = statusMessage,
+                        style = type.bodyMedium,
+                        color = heroContent.copy(alpha = 0.85f),
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                ListItem(
+                    headlineContent = { Text("Firewall", style = type.titleMedium) },
+                    supportingContent = {
+                        Text(
+                            "EasyList + EasyPrivacy DNS filtering for device traffic",
+                            style = type.bodyMedium,
+                        )
+                    },
+                    leadingContent = {
+                        Icon(Icons.Default.Dns, contentDescription = null, tint = scheme.primary)
+                    },
+                    trailingContent = {
+                        Switch(checked = enabled, onCheckedChange = onToggleFirewall)
+                    },
+                )
+            }
+        }
+
+        if (!enabled ||
+            state.status == FirewallController.Status.PERMISSION_REQUIRED ||
+            state.status == FirewallController.Status.STOPPED ||
+            state.status == FirewallController.Status.STARTING ||
+            state.status == FirewallController.Status.ERROR
+        ) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = when {
+                                !enabled -> "Enable the Firewall layer"
+                                state.status == FirewallController.Status.PERMISSION_REQUIRED ->
+                                    "Android controls VPN access"
+                                state.status == FirewallController.Status.STARTING ->
+                                    "Starting the tunnel"
+                                state.status == FirewallController.Status.ERROR ->
+                                    "Restart the firewall"
+                                else -> "Start filtering"
+                            },
+                            style = type.titleMedium,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        when {
+                            !enabled -> Button(
+                                onClick = onOpenShield,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Open Shield")
+                            }
+                            state.status == FirewallController.Status.PERMISSION_REQUIRED -> Button(
+                                onClick = onGrantPermission,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Grant VPN permission")
+                            }
+                            state.status == FirewallController.Status.ERROR -> Button(
+                                onClick = onStart,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Retry firewall")
+                            }
+                            state.status == FirewallController.Status.STOPPED -> Button(
+                                onClick = onStart,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Start firewall")
+                            }
+                            state.status == FirewallController.Status.STARTING -> Button(
+                                onClick = {},
+                                enabled = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Starting…")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text("Activity", style = type.titleMedium, color = scheme.primary)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Column {
+                    ListItem(
+                        headlineContent = { Text("Blocked lookups", style = type.titleMedium) },
+                        supportingContent = { Text(state.blocked.toString(), style = type.bodyMedium) },
+                        leadingContent = {
+                            Icon(Icons.Default.Dns, contentDescription = null, tint = scheme.primary)
+                        },
+                    )
+                    ListItem(
+                        headlineContent = { Text("Allowed lookups", style = type.titleMedium) },
+                        supportingContent = { Text(state.allowed.toString(), style = type.bodyMedium) },
+                        leadingContent = {
+                            Icon(Icons.Default.Security, contentDescription = null, tint = scheme.primary)
+                        },
+                    )
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text("Filter lists", style = type.titleMedium, color = scheme.primary)
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Column {
+                    ListItem(
+                        headlineContent = { Text("EasyList", style = type.titleMedium) },
+                        supportingContent = {
+                            Text(
+                                if (lists.adsCount == 0 && lists.adsUpdatedAt == null) {
+                                    "Not downloaded yet"
+                                } else {
+                                    "${lists.adsCount} domains · Updated ${formatFilterUpdated(lists.adsUpdatedAt)}"
+                                },
+                                style = type.bodyMedium,
+                            )
+                        },
+                        leadingContent = {
+                            Icon(Icons.Default.Dns, contentDescription = null, tint = scheme.primary)
+                        },
+                    )
+                    ListItem(
+                        headlineContent = { Text("EasyPrivacy", style = type.titleMedium) },
+                        supportingContent = {
+                            Text(
+                                if (lists.trackerCount == 0 && lists.trackersUpdatedAt == null) {
+                                    "Not downloaded yet"
+                                } else {
+                                    "${lists.trackerCount} domains · Updated ${formatFilterUpdated(lists.trackersUpdatedAt)}"
+                                },
+                                style = type.bodyMedium,
+                            )
+                        },
+                        leadingContent = {
+                            Icon(Icons.Default.Security, contentDescription = null, tint = scheme.primary)
+                        },
+                    )
+
+                    lists.error?.let { error ->
+                        Text(
+                            text = error,
+                            style = type.bodyMedium,
+                            color = scheme.error,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+
+                    Button(
+                        onClick = onUpdateLists,
+                        enabled = !lists.updating,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        if (lists.updating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Updating lists…")
+                        } else {
+                            Text("Update filter lists")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text("Recently blocked", style = type.titleMedium, color = scheme.primary)
+        }
+
+        if (state.recentBlocked.isEmpty()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                    Text(
+                        text = "No blocked lookups yet",
+                        style = type.bodyMedium,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    )
+                }
+            }
+        } else {
+            items(state.recentBlocked, key = { host -> host }) { host ->
+                Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                    ListItem(
+                        headlineContent = { Text(host, style = type.titleMedium) },
+                        supportingContent = {
+                            Text("Blocked by firewall", style = type.bodyMedium)
+                        },
+                        leadingContent = {
+                            Icon(Icons.Default.Dns, contentDescription = null, tint = scheme.primary)
+                        },
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = scheme.surfaceVariant)) {
+                Text(
+                    text = "EasyList and EasyPrivacy rules are applied to DNS lookups from apps on this device. Applications that use their own encrypted DNS or hardcoded resolvers can bypass a local DNS firewall.",
+                    style = type.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun formatFilterUpdated(timestamp: Long?): String =
+    timestamp?.let {
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
+    } ?: "Not downloaded yet"
 
 @Composable
 private fun SettingsTab(

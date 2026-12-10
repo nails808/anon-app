@@ -1,6 +1,7 @@
 package com.anon.privacy.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -31,8 +32,10 @@ enum class ThemeMode {
     fun toStorage(): String = name.lowercase(Locale.ROOT)
 }
 
+const val FIREWALL_KEY = "firewall"
+
 val PROTECTION_KEYS = listOf(
-    "fingerprint", "proxy", "location", "agent", "dns", "tracker"
+    "fingerprint", "proxy", "location", "agent", FIREWALL_KEY
 )
 
 private val Context.anonDataStore by preferencesDataStore(name = "anon_prefs")
@@ -109,8 +112,7 @@ class SessionRepository(private val context: Context) {
         dataStore.data.map { prefs ->
             val map = mutableMapOf<String, Boolean>()
             PROTECTION_KEYS.forEach { key ->
-                val k = booleanPreferencesKey(prefKey(key))
-                map[key] = prefs[k] ?: true
+                map[key] = protectionValue(prefs, key)
             }
             ProtectionState(map)
         }
@@ -127,20 +129,35 @@ class SessionRepository(private val context: Context) {
 
     suspend fun getProtectionEnabled(key: String, default: Boolean = true): Boolean {
         val prefs = dataStore.data.first()
-        return prefs[booleanPreferencesKey(prefKey(key))] ?: default
+        return prefs[booleanPreferencesKey(prefKey(key))]
+            ?: if (key == FIREWALL_KEY) legacyFirewallEnabled(prefs) else default
     }
 
     suspend fun setProtectionEnabled(key: String, enabled: Boolean) {
-        dataStore.edit {
-            it[booleanPreferencesKey(prefKey(key))] = enabled
+        dataStore.edit { prefs ->
+            prefs[booleanPreferencesKey(prefKey(key))] = enabled
+            if (key == FIREWALL_KEY) {
+                // The combined Firewall layer replaces the former DNS filter and
+                // tracker block settings. Remove their legacy values after migration.
+                prefs.remove(booleanPreferencesKey(prefKey("dns")))
+                prefs.remove(booleanPreferencesKey(prefKey("tracker")))
+            }
         }
     }
 
     suspend fun allProtections(): Map<String, Boolean> {
         val prefs = dataStore.data.first()
-        return PROTECTION_KEYS.associateWith { key ->
-            prefs[booleanPreferencesKey(prefKey(key))] ?: true
-        }
+        return PROTECTION_KEYS.associateWith { key -> protectionValue(prefs, key) }
+    }
+
+    private fun protectionValue(prefs: Preferences, key: String): Boolean =
+        prefs[booleanPreferencesKey(prefKey(key))]
+            ?: if (key == FIREWALL_KEY) legacyFirewallEnabled(prefs) else true
+
+    private fun legacyFirewallEnabled(prefs: Preferences): Boolean {
+        val dnsEnabled = prefs[booleanPreferencesKey(prefKey("dns"))] ?: true
+        val trackerEnabled = prefs[booleanPreferencesKey(prefKey("tracker"))] ?: true
+        return dnsEnabled && trackerEnabled
     }
 
     fun themeModeFlow(): Flow<ThemeMode> =

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.anon.privacy.data.ApiService
 import com.anon.privacy.data.AnonUser
 import com.anon.privacy.data.SessionRepository
+import com.anon.privacy.firewall.FilterListStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -15,7 +16,8 @@ import javax.inject.Inject
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val api: ApiService,
-    private val session: SessionRepository
+    private val session: SessionRepository,
+    private val filterLists: FilterListStore
 ) : ViewModel() {
 
     var loginMode by mutableStateOf(true)
@@ -126,6 +128,10 @@ class AuthViewModel @Inject constructor(
                     session.setRememberedEmail(null)
                 }
                 session.setCurrentUser(result.user)
+                // Refresh the firewall's network filter lists after every
+                // successful sign-in using conditional requests, and never
+                // block entry to the dashboard if the update fails.
+                filterLists.refreshInBackground(force = true)
                 onAuthenticated(result.user)
             } catch (e: Exception) {
                 error = api.friendlyError(e)
