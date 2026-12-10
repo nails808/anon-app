@@ -98,6 +98,19 @@ jobs:
           fail_on_unmatched_files: false
           generate_release_notes: false
 
+      - name: Delete older releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          KEEP_TAG="build-${{ steps.vars.outputs.sha_short }}"
+          gh release list --limit 1000 --json tagName -q '.[].tagName' | while read -r TAG; do
+            [ -n "$TAG" ] || continue
+            if [ "$TAG" != "$KEEP_TAG" ]; then
+              echo "Deleting older release $TAG"
+              gh release delete "$TAG" --yes --cleanup-tag
+            fi
+          done
+
       - name: Set up Node.js for Worker deployment
         uses: actions/setup-node@v4
         with:
